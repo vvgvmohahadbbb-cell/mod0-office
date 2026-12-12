@@ -3,7 +3,7 @@ const STAGES = ['فكرة', 'بحث', 'سكربت', 'مونتاج', 'نشر'];
 const ROOM_OF = { 'فكرة': 'غرفة القرار', 'بحث': 'غرفة البحث', 'سكربت': 'غرفة الكتابة', 'مونتاج': 'غرفة المونتاج', 'نشر': 'غرفة النشر' };
 const OWNER_OF = { 'فكرة': 'أنت', 'بحث': 'أمين', 'سكربت': 'سعد', 'مونتاج': 'معاذ', 'نشر': 'هاني' };
 const CHANNEL_URL = 'https://youtube.com/channel/UCm9iILH0RaDxs867pd9hHvg';
-const VERSION = '4';
+const VERSION = '5';
 
 const MEMBERS = [
   {
@@ -273,6 +273,119 @@ function viewReports() {
   </section>`;
 }
 
+
+// ---------- محادثة العضو: ردود جاهزة داخل التطبيق ----------
+function stamp() {
+  return new Date().toLocaleString('ar-LB');
+}
+
+function memberProgress(member) {
+  const all = items();
+  const idx = STAGES.indexOf(member.stage);
+  const now = all.filter((item) => stageOf(item) === member.stage);
+  const done = all.filter((item) => STAGES.indexOf(stageOf(item)) > idx).length;
+  return { now, done };
+}
+
+function replyFor(member, text) {
+  const q = ' ' + String(text).replace(/[.,!؟?،؛:]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const p = memberProgress(member);
+  const names = p.now.map((item) => item.title).slice(0, 2).join('، ');
+  if (/(شو وصلت|وين وصلت|شو الاخبار|اخبار|تقدم|شو عملت|خلصت|شو عندك)/.test(q)) {
+    if (p.now.length === 0) return `ما عندي ولا موضوع واقف عندي هلق. سلّمت ${p.done} موضوع للي بعدي.`;
+    return `واقف عندي ${p.now.length}: ${names}. ${member.id === 'publisher' ? 'وناقص موافقتك قبل النشر.' : 'وبشتغل عليهن بالدور.'}`;
+  }
+  if (/(متى|وقت|امتى|ايمتى|قديش|بكرا|اليوم)/.test(q)) return 'ما عندي وقت محدد، الشغل بيمشي مع الموافقات. أول ما يخلص شي بيبين بالتقارير.';
+  if (/(شكرا|مشكور|يعطيك|تسلم)/.test(q)) return 'تسلم. أي شي بدك ياه، اكتبه هون.';
+  if (/(مهمة|شغل|اعمل|ابدا|اشتغل|بدي منك|طلب|جهز)/.test(q)) return `سجّلتها. بتبلّش على مرحلة «${member.stage}»، وبتشوفها بالتقارير. مخرجي: ${member.output}`;
+  if (/(مشكل|خطا|غلط|ما عجبني|بدل|عدل)/.test(q)) return 'فهمت. انقل الموضوع لمرحلتي من التقارير أو ابعتلي التفاصيل، وبتنزل عندي من جديد.';
+  return `وصلتني. أنا على مرحلة «${member.stage}»، ومخرجي: ${member.output}`;
+}
+
+function addTaskFor(member, title, note) {
+  const id = `task-${Date.now()}`;
+  state.ideas.push({ id, title, angle: note || 'مهمة منك مباشرة', sourceLabel: 'بلا مصدر محدد بعد', sourceHref: '', kind: 'حكم', format: 'طويل' });
+  write(KEY.ideas, state.ideas);
+  state.stages[id] = member.stage;
+  write(KEY.stages, state.stages);
+  const thread = read(KEY.chat(member.id), []);
+  thread.push({ at: stamp(), text: `مهمة جديدة: ${title}${note ? ' — ' + note : ''}`, from: 'me' });
+  thread.push({ at: stamp(), text: `تمام، صار عندي «${title}» على مرحلة «${member.stage}». بتبلّش فيه وبتشوفه بالتقارير.`, from: 'them' });
+  write(KEY.chat(member.id), thread);
+}
+
+function talkHtml(member, opts) {
+  const compact = !!(opts && opts.compact);
+  const p = memberProgress(member);
+  const thread = read(KEY.chat(member.id), []);
+  const shown = thread.slice(compact ? -4 : -20);
+  const rows = shown.map((m) => {
+    const mine = m.from !== 'them';
+    return `<li class="talk-${mine ? 'me' : 'them'}"><time>${esc(m.at || '')}</time>${esc(m.text)}</li>`;
+  }).join('');
+  const nowList = p.now.length
+    ? `<ul class="talk-now">${p.now.slice(0, 4).map((item) => `<li>${esc(item.title)} <span class="talk-stage">${esc(stageOf(item))}</span></li>`).join('')}</ul>`
+    : '<p class="caption">ما في موضوع واقف عنده هلق.</p>';
+  return `<div data-talk="${esc(member.id)}">
+    <div class="talk-head">
+      <strong>${esc(member.name)}، ${esc(member.title)}</strong>
+      <span class="talk-stat">عنده ${p.now.length} · سلّم ${p.done}</span>
+    </div>
+    ${compact ? '' : '<p class="caption" style="margin:2px 0 6px">شغله الآن</p>'}
+    ${nowList}
+    <ul class="talk-log">${rows || '<li class="talk-them">اكتبلي تحت وأنا بجاوبك.</li>'}</ul>
+    <div class="talk-send">
+      <input data-talk-input type="text" placeholder="اكتب لـ ${esc(member.name)}…" />
+      <button class="btn small primary" data-talk-send>أرسل</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn small" data-talk-speak>اسمع ردّه</button>
+    </div>
+    <details class="talk-task">
+      <summary>اعطيه مهمة جديدة</summary>
+      <label class="field"><span>عنوان المهمة</span><input data-task-title type="text" placeholder="مثال: حلقة عن صلاة المسافر" /></label>
+      <label class="field"><span>ملاحظة (اختياري)</span><input data-task-note type="text" placeholder="شو بدك يركز عليه" /></label>
+      <button class="btn small primary" data-task-add>ضيفها عند ${esc(member.name)}</button>
+    </details>
+    <p class="caption">الردود جاهزة جوّا التطبيق حسب كلماتك، مو ذكاء اصطناعي ولا شخص حقيقي. المهمة اللي بتضيفها بتنزل على مرحلته وبتبين بالتقارير.</p>
+  </div>`;
+}
+
+function wireTalk(root, member, refresh) {
+  if (!root || !member) return;
+  const input = root.querySelector('[data-talk-input]');
+  const send = root.querySelector('[data-talk-send]');
+  const doSend = () => {
+    if (!input) return;
+    const text = (input.value || '').trim();
+    if (!text) return;
+    const thread = read(KEY.chat(member.id), []);
+    thread.push({ at: stamp(), text, from: 'me' });
+    thread.push({ at: stamp(), text: replyFor(member, text), from: 'them' });
+    write(KEY.chat(member.id), thread);
+    refresh();
+  };
+  if (send) send.addEventListener('click', doSend);
+  if (input) input.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); doSend(); } });
+  const speak = root.querySelector('[data-talk-speak]');
+  if (speak) speak.addEventListener('click', () => {
+    const thread = read(KEY.chat(member.id), []);
+    const last = [...thread].reverse().find((m) => m.from === 'them');
+    speakScript(`${member.name}. ${last ? last.text : member.task}`);
+  });
+  const log = root.querySelector('.talk-log');
+  if (log) log.scrollTop = log.scrollHeight;
+  const add = root.querySelector('[data-task-add]');
+  if (add) add.addEventListener('click', () => {
+    const titleEl = root.querySelector('[data-task-title]');
+    const noteEl = root.querySelector('[data-task-note]');
+    const title = (titleEl.value || '').trim();
+    if (!title) return;
+    addTaskFor(member, title, (noteEl.value || '').trim());
+    refresh();
+  });
+}
+
 function viewMember(member) {
   const all = items();
   const here = all.filter((item) => stageOf(item) === member.stage);
@@ -281,7 +394,6 @@ function viewMember(member) {
   const work = here.length === 0
     ? `<p class="caption">ما في حلقة واقفة عنده الآن. انقل موضوع لمرحلته من التقارير، أو ارفع فكرة في غرفة القرار.</p>`
     : here.map((item) => `<div class="rows" style="margin-bottom:8px"><div class="row"><span><span class="rname">${esc(item.title)}</span><span class="rdetail">جاي من: ${esc(from)} · رايح لـ: ${esc(next)}</span></span><span class="rvalue">${esc(stageOf(item))}</span></div></div>`).join('');
-  const notes = read(KEY.chat(member.id), []);
   return `
   <section class="group">
     <p class="group-label">${esc(member.room)}</p>
@@ -298,10 +410,7 @@ function viewMember(member) {
   <section class="group">
     <p class="group-label">المحادثة</p>
     <h2>مع ${esc(member.name)}</h2>
-    <label class="field"><span>رسالتك</span><textarea id="note-text" placeholder="اكتب ملاحظتك لـ ${esc(member.name)}"></textarea></label>
-    <div class="btn-row"><button class="btn primary" id="note-save">احفظ الملاحظة</button></div>
-    <p class="caption">الملاحظات محفوظة على جهازك، وما بتنرفع لأي مكان.</p>
-    ${notes.length ? `<ul class="notes-log">${notes.slice().reverse().map((n) => `<li><time>${esc(n.at)}</time>${esc(n.text)}</li>`).join('')}</ul>` : ''}
+    ${talkHtml(member)}
   </section>`;
 }
 
@@ -391,6 +500,12 @@ function wire() {
     openCycle = openCycle === btn.dataset.cycle ? null : btn.dataset.cycle;
     render();
   }));
+
+  const talkRoot = document.querySelector('[data-talk]');
+  if (talkRoot) {
+    const member = MEMBERS.find((m) => m.id === talkRoot.dataset.talk);
+    wireTalk(talkRoot, member, render);
+  }
 
   const save = document.getElementById('note-save');
   if (save) save.addEventListener('click', () => {
@@ -707,8 +822,15 @@ function startGame() {
     const room = state.room ? OFFICE.rooms.find((r) => r.id === state.room) : null;
     const memberHere = state.near ? MEMBERS.find((m) => m.id === state.near.id) : null;
     const lines = [];
-    if (memberHere) lines.push(`<strong>${esc(memberHere.name)}، ${esc(memberHere.title)}</strong><br />${esc(gameGreeting(state.near))}`);
-    else if (room) {
+    if (memberHere) {
+      panel.classList.add('is-talk');
+      panel.innerHTML = talkHtml(memberHere, { compact: true });
+      if (message) panel.insertAdjacentHTML('beforeend', `<p class="caption">${esc(message)}</p>`);
+      wireTalk(panel, memberHere, () => updatePanel());
+      return;
+    }
+    panel.classList.remove('is-talk');
+    if (room) {
       const stage = room.id === 'meeting' ? null : MEMBERS.find((m) => m.id === room.id).stage;
       const here = stage ? items().filter((item) => stageOf(item) === stage) : [];
       const who = room.id === 'meeting' ? 'الأربعة قاعدين عالطاولة.' : `${MEMBERS.find((m) => m.id === room.id).name} هون.`;
