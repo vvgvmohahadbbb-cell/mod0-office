@@ -1,9 +1,10 @@
 // مكتب MOD0 — نسخة مستقلة تشتغل على أي استضافة ثابتة، وتنثبت كتطبيق.
+import * as THREE from './three.module.min.js';
 const STAGES = ['فكرة', 'بحث', 'سكربت', 'مونتاج', 'نشر'];
 const ROOM_OF = { 'فكرة': 'غرفة القرار', 'بحث': 'غرفة البحث', 'سكربت': 'غرفة الكتابة', 'مونتاج': 'غرفة المونتاج', 'نشر': 'غرفة النشر' };
 const OWNER_OF = { 'فكرة': 'أنت', 'بحث': 'أمين', 'سكربت': 'سعد', 'مونتاج': 'معاذ', 'نشر': 'هاني' };
 const CHANNEL_URL = 'https://youtube.com/channel/UCm9iILH0RaDxs867pd9hHvg';
-const VERSION = '5';
+const VERSION = '6';
 
 const MEMBERS = [
   {
@@ -667,11 +668,11 @@ function wireReader() {
 const OFFICE = {
   corridor: { x1: 0.7, z1: 7.5, x2: 23.3, z2: 10.5 },
   rooms: [
-    { id: 'researcher', label: 'غرفة البحث', x1: 0.7, z1: 2, x2: 7.7, z2: 7.5, side: 'south', tint: '#e9f1e8' },
-    { id: 'writer', label: 'غرفة الكتابة', x1: 8.4, z1: 2, x2: 15.4, z2: 7.5, side: 'south', tint: '#f8f1e7' },
-    { id: 'producer', label: 'غرفة المونتاج', x1: 16.1, z1: 2, x2: 23.3, z2: 7.5, side: 'south', tint: '#efe9f6' },
-    { id: 'publisher', label: 'غرفة النشر', x1: 0.7, z1: 10.5, x2: 11, z2: 16, side: 'north', tint: '#fbf3e0' },
-    { id: 'meeting', label: 'غرفة القرار', x1: 11.7, z1: 10.5, x2: 23.3, z2: 16, side: 'north', tint: '#f3ede8' }
+    { id: 'researcher', label: 'غرفة البحث', x1: 0.7, z1: 2, x2: 7.7, z2: 7.5, side: 'south', tint: '#d8e6d6' },
+    { id: 'writer', label: 'غرفة الكتابة', x1: 8.4, z1: 2, x2: 15.4, z2: 7.5, side: 'south', tint: '#efe0cb' },
+    { id: 'producer', label: 'غرفة المونتاج', x1: 16.1, z1: 2, x2: 23.3, z2: 7.5, side: 'south', tint: '#e2d8ef' },
+    { id: 'publisher', label: 'غرفة النشر', x1: 0.7, z1: 10.5, x2: 11, z2: 16, side: 'north', tint: '#f3e3bd' },
+    { id: 'meeting', label: 'غرفة القرار', x1: 11.7, z1: 10.5, x2: 23.3, z2: 16, side: 'north', tint: '#e7dcd3' }
   ]
 };
 const GAME_MEMBERS = [
@@ -745,27 +746,289 @@ function startGame() {
   stopGame();
   const canvas = document.getElementById('game-canvas');
   if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const state = { x: 12, z: 9, dir: 0, moving: false, keys: {}, joy: null, room: null, near: null, last: 0 };
-  const cam = { x: 12, y: 7.4, z: 1.2, follow: 0 };
-  game = { canvas, ctx, state, cam, raf: 0, w: 0, h: 0, f: 0 };
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (error) {
+    canvas.insertAdjacentHTML('afterend', '<p class="caption">جهازك ما بيدعم WebGL، فما فينا نعرض المكتب ثلاثي الأبعاد. المحادثات والتقارير شغالة عادي من التابات.</p>');
+    return;
+  }
 
-  const resize = () => {
-    if (!game || !canvas.isConnected) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const width = canvas.clientWidth || 320;
-    const height = Math.round(width * 0.78);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    canvas.style.height = height + 'px';
-    game.w = canvas.width;
-    game.h = canvas.height;
-    game.f = (game.h / 2) / Math.tan((30 * Math.PI) / 180);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf4efec);
+  scene.fog = new THREE.Fog(0xf4efec, 20, 46);
+
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 120);
+  const state = { x: 12, z: 9, keys: {}, joy: null, room: null, near: null, last: 0, face: 0 };
+  const camTarget = new THREE.Vector3(state.x, 1.45, state.z + 1.6);
+  const camPos = new THREE.Vector3(state.x, 5.1, state.z - 6.0);
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  // ---- إضاءة ----
+  const hemi = new THREE.HemisphereLight(0xfff6ec, 0xcdbcb1, 1.0);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff1df, 1.55);
+  sun.position.set(9, 16, -5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -16;
+  sun.shadow.camera.right = 16;
+  sun.shadow.camera.top = 16;
+  sun.shadow.camera.bottom = -16;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 48;
+  sun.shadow.bias = -0.0007;
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.28);
+  fill.position.set(-10, 9, 10);
+  scene.add(fill);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+
+  // ---- مواد ----
+  const mat = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness: roughness ?? 0.9, metalness: metalness ?? 0 });
+  const M = {
+    ground: mat(0xe2d7cb, 1),
+    corridor: mat(0xe4d8ce, 1),
+    wall: mat(0xe9dcd1, 0.95),
+    wallEdge: mat(0xd6c2b4, 0.95),
+    wood: mat(0xc9a184, 0.75),
+    woodDark: mat(0xa07f66, 0.8),
+    metal: mat(0x8d8f93, 0.45, 0.55),
+    screen: new THREE.MeshStandardMaterial({ color: 0x2b343a, roughness: 0.32, metalness: 0.25, emissive: 0x22303a, emissiveIntensity: 0.9 }),
+    plantPot: mat(0xc2a08c, 0.9),
+    leaf: mat(0x6f8f63, 0.95),
+    chair: mat(0x4a3a35, 0.85),
+    rug: mat(0xd9c6b8, 1)
   };
-  resize();
-  game.onResize = resize;
-  window.addEventListener('resize', resize);
+  const roomFloorMat = (tint) => new THREE.MeshStandardMaterial({ color: new THREE.Color(tint), roughness: 1, metalness: 0 });
 
+  const box = (w, h, d, material, x, y, z, opts) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = !(opts && opts.noCast);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+
+  const labelSprite = (text, options) => {
+    const opts = options || {};
+    const font = `${opts.weight || 600} ${opts.size || 30}px system-ui, -apple-system, sans-serif`;
+    const probe = document.createElement('canvas').getContext('2d');
+    probe.font = font;
+    const pad = 16;
+    const width = Math.ceil(probe.measureText(text).width) + pad * 2;
+    const height = (opts.size || 30) + 22;
+    const canvas2 = document.createElement('canvas');
+    canvas2.width = width;
+    canvas2.height = height;
+    const g = canvas2.getContext('2d');
+    g.font = font;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = opts.bg || 'rgba(255,253,251,0.95)';
+    const r = 14;
+    g.beginPath();
+    g.moveTo(r, 0);
+    g.lineTo(width - r, 0);
+    g.quadraticCurveTo(width, 0, width, r);
+    g.lineTo(width, height - r);
+    g.quadraticCurveTo(width, height, width - r, height);
+    g.lineTo(r, height);
+    g.quadraticCurveTo(0, height, 0, height - r);
+    g.lineTo(0, r);
+    g.quadraticCurveTo(0, 0, r, 0);
+    g.closePath();
+    g.fill();
+    g.fillStyle = opts.color || '#5b4642';
+    g.fillText(text, width / 2, height / 2 + 1);
+    const texture = new THREE.CanvasTexture(canvas2);
+    if ('colorSpace' in texture) texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+    const scale = opts.scale || 0.011;
+    sprite.scale.set(width * scale, height * scale, 1);
+    return sprite;
+  };
+
+  // ---- الأرض والغرف ----
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), M.ground);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(12, -0.02, 9);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const corridor = new THREE.Mesh(
+    new THREE.PlaneGeometry(OFFICE.corridor.x2 - OFFICE.corridor.x1, OFFICE.corridor.z2 - OFFICE.corridor.z1),
+    M.corridor
+  );
+  corridor.rotation.x = -Math.PI / 2;
+  corridor.position.set((OFFICE.corridor.x1 + OFFICE.corridor.x2) / 2, 0.005, (OFFICE.corridor.z1 + OFFICE.corridor.z2) / 2);
+  corridor.receiveShadow = true;
+  scene.add(corridor);
+
+  const runner = new THREE.Mesh(new THREE.PlaneGeometry(OFFICE.corridor.x2 - OFFICE.corridor.x1 - 2, 1.5), mat(0xcbb0a0, 1));
+  runner.rotation.x = -Math.PI / 2;
+  runner.position.set((OFFICE.corridor.x1 + OFFICE.corridor.x2) / 2, 0.012, (OFFICE.corridor.z1 + OFFICE.corridor.z2) / 2);
+  runner.receiveShadow = true;
+  scene.add(runner);
+
+  [OFFICE.corridor.x1 + 1.6, OFFICE.corridor.x2 - 1.6].forEach((bx) => {
+    box(1.6, 0.12, 0.6, M.wood, bx, 0.46, (OFFICE.corridor.z1 + OFFICE.corridor.z2) / 2);
+    box(0.12, 0.44, 0.5, M.woodDark, bx - 0.6, 0.22, (OFFICE.corridor.z1 + OFFICE.corridor.z2) / 2);
+    box(0.12, 0.44, 0.5, M.woodDark, bx + 0.6, 0.22, (OFFICE.corridor.z1 + OFFICE.corridor.z2) / 2);
+  });
+
+  const H = 1.35;
+  const T = 0.16;
+  const wallAt = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, H, T), M.wall);
+    mesh.position.set((x1 + x2) / 2, H / 2, (z1 + z2) / 2);
+    mesh.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, T + 0.06), M.wallEdge);
+    cap.position.set(mesh.position.x, H + 0.03, mesh.position.z);
+    cap.rotation.y = mesh.rotation.y;
+    cap.castShadow = true;
+    scene.add(cap);
+    return mesh;
+  };
+
+  OFFICE.rooms.forEach((room) => {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(room.x2 - room.x1, room.z2 - room.z1), roomFloorMat(room.tint));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set((room.x1 + room.x2) / 2, 0.008, (room.z1 + room.z2) / 2);
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const doorC = (room.x1 + room.x2) / 2;
+    const d1 = doorC - 1.3;
+    const d2 = doorC + 1.3;
+    wallAt(room.x1, room.z1, room.x2, room.z1);
+    wallAt(room.x1, room.z2, room.x2, room.z2);
+    wallAt(room.x1, room.z1, room.x1, room.z2);
+    wallAt(room.x2, room.z1, room.x2, room.z2);
+    const edgeZ = room.side === 'south' ? room.z2 : room.z1;
+    wallAt(room.x1, edgeZ, d1, edgeZ);
+    wallAt(d2, edgeZ, room.x2, edgeZ);
+
+    const label = labelSprite(room.label, { size: 24, scale: 0.0062 });
+    label.position.set(room.x1 + 1.9, H + 1.55, room.z2 - 0.4);
+    scene.add(label);
+
+    // مكتب وكرسي وشاشة ونبتة
+    const cx = (room.x1 + room.x2) / 2;
+    const cz = room.side === 'south' ? room.z1 + 2.1 : room.z2 - 2.1;
+    box(2.6, 0.08, 1.1, M.wood, cx, 0.74, cz);
+    box(0.1, 0.74, 0.1, M.woodDark, cx - 1.2, 0.37, cz - 0.45);
+    box(0.1, 0.74, 0.1, M.woodDark, cx + 1.2, 0.37, cz - 0.45);
+    box(0.1, 0.74, 0.1, M.woodDark, cx - 1.2, 0.37, cz + 0.45);
+    box(0.1, 0.74, 0.1, M.woodDark, cx + 1.2, 0.37, cz + 0.45);
+    box(0.75, 0.5, 0.05, M.screen, cx - 0.35, 1.02, cz - 0.3);
+    box(0.08, 0.18, 0.08, M.metal, cx - 0.35, 0.85, cz - 0.3);
+    box(0.55, 0.06, 0.5, M.chair, cx + 0.75, 0.42, cz + 0.85);
+    box(0.5, 0.55, 0.06, M.chair, cx + 0.75, 0.7, cz + 1.08);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.34, 12), M.plantPot);
+    pot.position.set(room.x2 - 0.55, 0.17, cz + 0.4);
+    pot.castShadow = true;
+    scene.add(pot);
+    const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), M.leaf);
+    leaves.position.set(room.x2 - 0.55, 0.62, cz + 0.4);
+    leaves.castShadow = true;
+    scene.add(leaves);
+
+    // رف جانبي ونبتة بالزاوية
+    box(1.5, 0.08, 0.34, M.wood, room.x1 + 1.15, 1.05, room.side === 'south' ? room.z1 + 0.32 : room.z2 - 0.32);
+    box(1.5, 0.08, 0.34, M.wood, room.x1 + 1.15, 0.62, room.side === 'south' ? room.z1 + 0.32 : room.z2 - 0.32);
+    const pot2 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.38, 12), M.plantPot);
+    pot2.position.set(room.x2 - 0.6, 0.19, room.side === 'south' ? room.z2 - 0.6 : room.z1 + 0.6);
+    pot2.castShadow = true;
+    scene.add(pot2);
+    const leaves2 = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), M.leaf);
+    leaves2.position.set(room.x2 - 0.6, 0.66, room.side === 'south' ? room.z2 - 0.6 : room.z1 + 0.6);
+    leaves2.castShadow = true;
+    scene.add(leaves2);
+  });
+
+  // طاولة القرار
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.1, 28), M.wood);
+  table.position.set(17.5, 0.76, 13.5);
+  table.castShadow = true;
+  table.receiveShadow = true;
+  scene.add(table);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.76, 16), M.woodDark);
+  leg.position.set(17.5, 0.38, 13.5);
+  leg.castShadow = true;
+  scene.add(leg);
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32), M.rug);
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(17.5, 0.012, 13.5);
+  rug.receiveShadow = true;
+  scene.add(rug);
+
+  // ---- الشخصيات ----
+  const SHIRTS = [0x8fb3d0, 0xd98f6d, 0x86bd9c, 0xb392c6, 0xd6c07a, 0x9aa9bb, 0xc98f9a, 0x8fbdb8];
+  const makePerson = (name, color, options) => {
+    const opts = options || {};
+    const group = new THREE.Group();
+    const shirt = opts.shirt !== undefined ? opts.shirt : SHIRTS[0];
+    const bodyMat = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.78, metalness: 0 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.5, 6, 16), bodyMat);
+    body.position.y = 0.6;
+    body.castShadow = true;
+    group.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 20, 16), mat(0xf0d2b6, 0.85));
+    head.position.y = 1.14;
+    head.castShadow = true;
+    group.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.196, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), mat(0x2f2523, 0.9));
+    hair.position.y = 1.16;
+    hair.castShadow = true;
+    group.add(hair);
+    if (!opts.noName) {
+      const tag = labelSprite(name, { size: 26, scale: 0.0086, weight: 700 });
+      tag.position.y = 1.68;
+      group.add(tag);
+    }
+    if (opts.ring) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.44, 24), new THREE.MeshBasicMaterial({ color: 0x7f9c7d, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      group.add(ring);
+    }
+    group.userData.body = body;
+    group.userData.head = head;
+    scene.add(group);
+    return group;
+  };
+
+  const memberMeshes = GAME_MEMBERS.map((member, index) => {
+    const mesh = makePerson(member.name, member.color, { shirt: SHIRTS[index % SHIRTS.length] });
+    mesh.position.set(member.x, 0, member.z);
+    return { member, mesh };
+  });
+
+  MEETING_SEATS.forEach(([x, z], index) => {
+    const mesh = makePerson('', 0x4a3a35, { noName: true, shirt: SHIRTS[(index + 3) % SHIRTS.length] });
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = Math.atan2(17.5 - x, 13.5 - z);
+    mesh.userData.seat = index;
+    return mesh;
+  });
+
+  const player = makePerson('أنت', 0x7f9c7d, { ring: true, shirt: 0x7f9c7d });
+  player.position.set(state.x, 0, state.z);
+
+  // ---- التحكم ----
   const onKey = (event, down) => {
     const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
     const dir = map[event.key];
@@ -773,39 +1036,33 @@ function startGame() {
     state.keys[dir] = down;
     event.preventDefault();
   };
-  game.onKeyDown = (e) => onKey(e, true);
-  game.onKeyUp = (e) => onKey(e, false);
-  window.addEventListener('keydown', game.onKeyDown);
-  window.addEventListener('keyup', game.onKeyUp);
+  const onKeyDown = (e) => onKey(e, true);
+  const onKeyUp = (e) => onKey(e, false);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
 
   let joyStart = null;
-  const local = (event) => {
-    const rect = canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  };
-  game.onPointerDown = (event) => { joyStart = local(event); canvas.setPointerCapture?.(event.pointerId); };
-  game.onPointerMove = (event) => {
+  const onPointerDown = (event) => { joyStart = { x: event.clientX, y: event.clientY }; canvas.setPointerCapture?.(event.pointerId); };
+  const onPointerMove = (event) => {
     if (!joyStart) return;
-    const now = local(event);
-    const dx = now.x - joyStart.x;
-    const dy = now.y - joyStart.y;
+    const dx = event.clientX - joyStart.x;
+    const dy = event.clientY - joyStart.y;
     const len = Math.hypot(dx, dy);
-    state.joy = len < 6 ? null : { dx: dx / len, dy: dy / len };
+    state.joy = len < 8 ? null : { dx: dx / len, dy: dy / len };
   };
-  game.onPointerUp = () => { joyStart = null; state.joy = null; };
-  canvas.addEventListener('pointerdown', game.onPointerDown);
-  canvas.addEventListener('pointermove', game.onPointerMove);
-  canvas.addEventListener('pointerup', game.onPointerUp);
-  canvas.addEventListener('pointercancel', game.onPointerUp);
-  canvas.addEventListener('pointerleave', game.onPointerUp);
+  const onPointerUp = () => { joyStart = null; state.joy = null; };
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointerleave', onPointerUp);
 
   document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => {
     const room = OFFICE.rooms.find((r) => r.id === btn.dataset.goto);
     if (!room) return;
     const member = GAME_MEMBERS.find((m) => m.id === room.id);
-    if (member) { state.x = member.x - 1.4; state.z = member.z + 0.6; }
-    else { state.x = (room.x1 + room.x2) / 2; state.z = (room.z1 + room.z2) / 2 + 0.6; }
-    cam.x = state.x; cam.z = state.z - 7.8;
+    if (member) { state.x = member.x + 1.15; state.z = member.z - 1.35; }
+    else { state.x = (room.x1 + room.x2) / 2; state.z = (room.z1 + room.z2) / 2 + 0.8; }
     updatePanel();
   }));
 
@@ -821,7 +1078,6 @@ function startGame() {
     if (!panel) return;
     const room = state.room ? OFFICE.rooms.find((r) => r.id === state.room) : null;
     const memberHere = state.near ? MEMBERS.find((m) => m.id === state.near.id) : null;
-    const lines = [];
     if (memberHere) {
       panel.classList.add('is-talk');
       panel.innerHTML = talkHtml(memberHere, { compact: true });
@@ -830,6 +1086,7 @@ function startGame() {
       return;
     }
     panel.classList.remove('is-talk');
+    const lines = [];
     if (room) {
       const stage = room.id === 'meeting' ? null : MEMBERS.find((m) => m.id === room.id).stage;
       const here = stage ? items().filter((item) => stageOf(item) === stage) : [];
@@ -840,147 +1097,19 @@ function startGame() {
     panel.innerHTML = lines.join('<br />');
   };
 
-  // ---- إسقاط ثلاثي الأبعاد ----
-  // كاميرا ثابتة خلف الشخصية وفوقها: ارتفاع 7.4، مسافة 7.8، بتنظر لجهة اللاعب.
-  const CAM_H = 7.4;
-  const CAM_BACK = 7.8;
-  const LOOK_H = 0.9;
-  const project = (px, py, pz) => {
-    const vx = px - cam.x;
-    const vy = py - CAM_H;
-    const vz = pz - cam.z;
-    const xv = vx;
-    const yv = vy * 0.768 + vz * 0.640;
-    const zv = -vy * 0.640 + vz * 0.768;
-    if (zv < 0.35) return null;
-    const scale = game.f / zv;
-    return { x: game.w / 2 + xv * scale, y: game.h * 0.52 - yv * scale, depth: zv, scale };
+  const resize = () => {
+    if (!canvas.isConnected) return;
+    const dpr = Math.min(1.8, window.devicePixelRatio || 1);
+    const width = canvas.clientWidth || 320;
+    const height = Math.round(width * 0.72);
+    canvas.style.height = height + 'px';
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
   };
-
-  const quad = (points, fill, stroke) => {
-    const pts = points.map((p) => project(p[0], p[1], p[2]));
-    if (pts.some((p) => !p)) return null;
-    ctx.beginPath();
-    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
-    return pts.reduce((sum, p) => sum + p.depth, 0) / pts.length;
-  };
-
-  const floorQuad = (x1, z1, x2, z2, fill) => ({ depth: 0, draw: () => quad([[x1, 0, z1], [x2, 0, z1], [x2, 0, z2], [x1, 0, z2]], fill, null) });
-
-  const wall = (x1, z1, x2, z2, fill) => {
-    const mid = { x: (x1 + x2) / 2, z: (z1 + z2) / 2 };
-    const p = project(mid.x, WALL_H / 2, mid.z);
-    return {
-      depth: p ? p.depth : 0,
-      draw: () => quad([[x1, 0, z1], [x2, 0, z2], [x2, WALL_H, z2], [x1, WALL_H, z1]], fill, '#c9b7ab')
-    };
-  };
-
-  const box = (cx, cz, w, d, h, top, side) => {
-    const p = project(cx, h / 2, cz);
-    return {
-      depth: p ? p.depth : 0,
-      draw: () => {
-        quad([[cx - w / 2, 0, cz + d / 2], [cx + w / 2, 0, cz + d / 2], [cx + w / 2, h, cz + d / 2], [cx - w / 2, h, cz + d / 2]], side, null);
-        quad([[cx - w / 2, h, cz - d / 2], [cx + w / 2, h, cz - d / 2], [cx + w / 2, h, cz + d / 2], [cx - w / 2, h, cz + d / 2]], top, '#c9b7ab');
-      }
-    };
-  };
-
-  const character = (who, color, isPlayer) => {
-    const base = project(who.x, 0, who.z);
-    const p = project(who.x, 0.9, who.z);
-    return {
-      depth: p ? p.depth : 0,
-      draw: () => {
-        if (!base) return;
-        const scale = base.scale;
-        const hgt = 1.75 * scale;
-        const wid = Math.max(8, hgt * 0.42);
-        ctx.fillStyle = 'rgba(77,53,51,0.16)';
-        ctx.beginPath();
-        ctx.ellipse(base.x, base.y, wid * 0.6, wid * 0.24, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.roundRect(base.x - wid / 2, base.y - hgt * 0.78, wid, hgt * 0.78, wid * 0.34);
-        ctx.fill();
-        ctx.fillStyle = '#f0d9c8';
-        ctx.beginPath();
-        ctx.arc(base.x, base.y - hgt * 0.9, wid * 0.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fdfcfb';
-        ctx.font = `600 ${Math.max(8, wid * 0.42)}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText(who.name.slice(0, 1), base.x, base.y - hgt * 0.46);
-        ctx.fillStyle = '#4d3533';
-        ctx.font = `600 ${Math.max(8, wid * 0.36)}px system-ui, sans-serif`;
-        ctx.fillText(who.name, base.x, base.y + Math.max(11, wid * 0.55));
-      }
-    };
-  };
-
-  const roomLabel = (room) => {
-    const cx = (room.x1 + room.x2) / 2;
-    const cz = room.side === 'south' ? room.z1 + 0.9 : room.z2 - 0.9;
-    const p = project(cx, WALL_H + 0.5, cz);
-    if (!p) return null;
-    return {
-      depth: p.depth - 0.01,
-      draw: () => {
-        ctx.font = '600 11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        const width = ctx.measureText(room.label).width + 14;
-        ctx.fillStyle = 'rgba(255,253,251,0.92)';
-        ctx.beginPath();
-        ctx.roundRect(p.x - width / 2, p.y - 14, width, 20, 6);
-        ctx.fill();
-        ctx.fillStyle = '#6f5854';
-        ctx.fillText(room.label, p.x, p.y);
-      }
-    };
-  };
-
-  const scene = () => {
-    const list = [];
-    quad([[0, 0, 0], [24, 0, 0], [24, 0, 18], [0, 0, 18]], '#efe7e1', null);
-    quad([[OFFICE.corridor.x1, 0, OFFICE.corridor.z1], [OFFICE.corridor.x2, 0, OFFICE.corridor.z1], [OFFICE.corridor.x2, 0, OFFICE.corridor.z2], [OFFICE.corridor.x1, 0, OFFICE.corridor.z2]], '#e7dcd4', null);
-    OFFICE.rooms.forEach((room) => {
-      quad([[room.x1, 0.002, room.z1], [room.x2, 0.002, room.z1], [room.x2, 0.002, room.z2], [room.x1, 0.002, room.z2]], room.tint, null);
-      const doorC = (room.x1 + room.x2) / 2;
-      const d1 = doorC - 1.3;
-      const d2 = doorC + 1.3;
-      const edgeZ = room.side === 'south' ? room.z2 : room.z1;
-      list.push(wall(room.x1, room.z1, room.x2, room.z1, '#d9c7bb'));
-      list.push(wall(room.x1, room.z2, room.x2, room.z2, '#d9c7bb'));
-      list.push(wall(room.x1, room.z1, room.x1, room.z2, '#cdb9ac'));
-      list.push(wall(room.x2, room.z1, room.x2, room.z2, '#cdb9ac'));
-      list.push(wall(room.x1, edgeZ, d1, edgeZ, '#e6d6c9'));
-      list.push(wall(d2, edgeZ, room.x2, edgeZ, '#e6d6c9'));
-      const label = roomLabel(room);
-      if (label) list.push(label);
-    });
-
-    // مكتب في كل غرفة
-    OFFICE.rooms.forEach((room) => {
-      const cx = (room.x1 + room.x2) / 2;
-      const cz = room.side === 'south' ? (room.z1 + room.z2) / 2 + 0.6 : (room.z1 + room.z2) / 2 - 0.6;
-      list.push(box(cx, cz, 2.6, 1.1, 0.75, '#e3d2c4', '#d3bfb0'));
-    });
-
-    // طاولة القرار
-    list.push(box(17.5, 13.5, 3.2, 1.8, 0.8, '#dcc9bb', '#cbb5a5'));
-    MEETING_SEATS.forEach(([x, z]) => list.push(character({ name: '•', x, z }, '#3b2a26', false)));
-
-    GAME_MEMBERS.forEach((member) => list.push(character(member, member.color, false)));
-    list.push(character({ name: 'أنت', x: state.x, z: state.z }, '#7f9c7d', true));
-
-    list.sort((a, b) => b.depth - a.depth);
-    list.forEach((item) => item.draw());
-  };
+  resize();
+  window.addEventListener('resize', resize);
 
   const update = (dt) => {
     let dx = 0;
@@ -991,17 +1120,17 @@ function startGame() {
     if (state.keys.right) dx += 1;
     if (state.joy) { dx += state.joy.dx; dz -= state.joy.dy; }
     const len = Math.hypot(dx, dz);
-    state.moving = len > 0.01;
-    if (state.moving) {
-      const speed = 3.4;
+    if (len > 0.01) {
+      const speed = 3.3;
       const nx = state.x + (dx / len) * speed * dt;
       const nz = state.z + (dz / len) * speed * dt;
       if (officeWalkable(nx, state.z)) state.x = nx;
       if (officeWalkable(state.x, nz)) state.z = nz;
-      state.dir = Math.atan2(dx, dz);
+      state.face = Math.atan2(dx, dz);
     }
-    cam.x += (state.x - cam.x) * Math.min(1, dt * 6);
-    cam.z += (state.z - 7.8 - cam.z) * Math.min(1, dt * 6);
+    player.position.x += (state.x - player.position.x) * Math.min(1, dt * 14);
+    player.position.z += (state.z - player.position.z) * Math.min(1, dt * 14);
+    player.rotation.y += ((state.face || 0) - player.rotation.y) * Math.min(1, dt * 10);
 
     const room = officeRoomAt(state.x, state.z);
     const roomId = room ? room.id : null;
@@ -1015,26 +1144,34 @@ function startGame() {
     state.room = roomId;
     state.near = near;
     if (changed) updatePanel();
+
+    memberMeshes.forEach(({ mesh }, index) => {
+      const target = state.near && state.near.id === GAME_MEMBERS[index].id ? Math.atan2(state.x - GAME_MEMBERS[index].x, state.z - GAME_MEMBERS[index].z) : 0;
+      mesh.rotation.y += (target - mesh.rotation.y) * Math.min(1, dt * 5);
+      mesh.position.y = Math.sin(performance.now() / 900 + index) * 0.012;
+    });
+
+    camPos.set(state.x, 5.1, state.z - 6.0);
+    camTarget.set(state.x, 1.45, state.z + 1.6);
+    camera.position.lerp(camPos, Math.min(1, dt * 5));
+    camera.lookAt(camTarget);
+    sun.position.set(state.x + 9, 16, state.z - 5);
+    sun.target.position.set(state.x, 0, state.z);
+    sun.target.updateMatrixWorld();
   };
 
-  const loop = (ts) => {
+  const clock = new THREE.Clock();
+  const loop = () => {
     if (!game) return;
-    const dt = state.last ? Math.min(0.05, (ts - state.last) / 1000) : 0;
-    state.last = ts;
+    const dt = Math.min(0.05, clock.getDelta());
     update(dt);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, game.w, game.h);
-    ctx.fillStyle = '#f4efec';
-    ctx.fillRect(0, 0, game.w, game.h);
-    scene();
-    // اسم الغرفة الحالية فوق
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(77,53,51,0.85)';
-    const current = state.room ? OFFICE.rooms.find((r) => r.id === state.room).label : 'الممر';
-    ctx.fillText(current, game.w - 14, 22);
+    renderer.render(scene, camera);
     game.raf = requestAnimationFrame(loop);
   };
+
+  game = { canvas, renderer, scene, camera, state, raf: 0, onKeyDown, onKeyUp, onResize: resize, dispose: () => { renderer.dispose(); } };
+  resize();
+  scene.add(sun.target);
   updatePanel();
   game.raf = requestAnimationFrame(loop);
 }
