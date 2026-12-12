@@ -116,3 +116,21 @@ li { margin: 6px 0; }
 /* قارئ السكربت */
 select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card); font: inherit; color: var(--ink); }
 #tts-status { min-height: 20px; }
+
+/* محادثة العضو */
+.note.is-talk { padding: 12px 12px 14px; }
+.talk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.talk-stat { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.talk-now { list-style: none; padding: 0; margin: 0 0 8px; }
+.talk-now li { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; background: var(--card); border: 1px solid var(--hair); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; }
+.talk-stage { color: var(--muted); font-size: 12px; }
+.talk-log { list-style: none; padding: 0; margin: 0 0 8px; max-height: 220px; overflow-y: auto; }
+.talk-log li { font-size: 14px; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; max-width: 88%; }
+.talk-me { background: #e7efe6; margin-inline-start: auto; }
+.talk-them { background: var(--card); border: 1px solid var(--hair); }
+.talk-log time { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+.talk-send { display: flex; gap: 8px; }
+.talk-send input { flex: 1 1 auto; min-height: 44px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: 12px; font: inherit; color: var(--ink); background: var(--card); }
+.talk-task { margin-top: 10px; }
+.talk-task summary { cursor: pointer; font-size: 14px; color: var(--ink-soft); padding: 6px 0; }
+.talk-task .field { margin-top: 8px; }
