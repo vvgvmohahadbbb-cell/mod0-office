@@ -1,6 +1,6 @@
 // MOD0 office app: network-first shell so updates land on the first open,
 // cache as the offline fallback. Bump CACHE when the app files change.
-const CACHE = 'mod0-v6';
+const CACHE = 'mod0-v7';
 const ASSETS = [
   './',
   './index.html',
