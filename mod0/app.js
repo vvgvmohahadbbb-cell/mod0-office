@@ -1,10 +1,9 @@
 // مكتب MOD0 — نسخة مستقلة تشتغل على أي استضافة ثابتة، وتنثبت كتطبيق.
-import * as THREE from './three.module.min.js';
 const STAGES = ['فكرة', 'بحث', 'سكربت', 'مونتاج', 'نشر'];
 const ROOM_OF = { 'فكرة': 'غرفة القرار', 'بحث': 'غرفة البحث', 'سكربت': 'غرفة الكتابة', 'مونتاج': 'غرفة المونتاج', 'نشر': 'غرفة النشر' };
 const OWNER_OF = { 'فكرة': 'أنت', 'بحث': 'أمين', 'سكربت': 'سعد', 'مونتاج': 'معاذ', 'نشر': 'هاني' };
 const CHANNEL_URL = 'https://youtube.com/channel/UCm9iILH0RaDxs867pd9hHvg';
-const VERSION = '6';
+const VERSION = '7';
 
 const MEMBERS = [
   {
@@ -277,7 +276,7 @@ function viewReports() {
 
 // ---------- محادثة العضو: ردود جاهزة داخل التطبيق ----------
 function stamp() {
-  return new Date().toLocaleString('ar-LB');
+  return new Date().toLocaleTimeString('ar-LB', { hour: '2-digit', minute: '2-digit' });
 }
 
 function memberProgress(member) {
@@ -288,19 +287,362 @@ function memberProgress(member) {
   return { now, done };
 }
 
-function replyFor(member, text) {
-  const q = ' ' + String(text).replace(/[.,!؟?،؛:]/g, ' ').replace(/\s+/g, ' ') + ' ';
-  const p = memberProgress(member);
-  const names = p.now.map((item) => item.title).slice(0, 2).join('، ');
-  if (/(شو وصلت|وين وصلت|شو الاخبار|اخبار|تقدم|شو عملت|خلصت|شو عندك)/.test(q)) {
-    if (p.now.length === 0) return `ما عندي ولا موضوع واقف عندي هلق. سلّمت ${p.done} موضوع للي بعدي.`;
-    return `واقف عندي ${p.now.length}: ${names}. ${member.id === 'publisher' ? 'وناقص موافقتك قبل النشر.' : 'وبشتغل عليهن بالدور.'}`;
+// ================= محادثة العضو: ردود مكتوبة داخل التطبيق، وكل رقم فيها من المسار الحقيقي =================
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const AR = (value) => String(value).replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]);
+const quote = (title) => `«${title}»`;
+
+function trackFacts(member) {
+  const all = items();
+  const myIdx = STAGES.indexOf(member.stage);
+  const now = all.filter((item) => stageOf(item) === member.stage);
+  const delivered = all.filter((item) => STAGES.indexOf(stageOf(item)) > myIdx);
+  const upstream = all.filter((item) => STAGES.indexOf(stageOf(item)) < myIdx);
+  const published = all.filter(isPublished);
+  const pending = all.filter(waitingApproval);
+  return {
+    all, now, delivered, upstream, published, pending, myIdx,
+    nextStage: STAGES[myIdx + 1] || null,
+    nextMember: MEMBERS[myIdx + 1] || null,
+    count: now.length,
+    total: all.length
+  };
+}
+
+// أول عنوانين عند العضو، بشكل طبيعي
+function titlesPhrase(list) {
+  if (!list.length) return '';
+  if (list.length === 1) return quote(list[0].title);
+  return `${quote(list[0].title)} و${quote(list[1].title)}`;
+}
+
+function firstTitle(list) {
+  return list.length ? quote(list[0].title) : '';
+}
+
+// لكل عضو صوته: أمين فصيح، سعد بالحكي، معاذ مختصر عملي، هاني تنظيمي
+const VOICE = {
+  researcher: {
+    progress: [
+      (f) => `عندي هلق ${AR(f.count)} على مرحلتي: ${titlesPhrase(f.now)}. شغلي واقف عند تحرير محل النزاع قبل الأدلة، وبعدها أرجع كل دليل لمصدره.`,
+      (f) => `اللي بين إيديّ: ${titlesPhrase(f.now)}. الأدلة مجموعية، ولسا بدي أراجع أقوال أهل العلم بالجزء والصفحة قبل ما أسلّم.`
+    ],
+    progressEmpty: [
+      (f) => `ما في موضوع واقف عندي هلق. سلّمت ${AR(f.delivered.length)} موضوع لمرحلة الكتابة، وأول ما يوصلني شي جديد ببلّش فيه منيح.`,
+      (f) => `مرحلتي فاضية. اللي خلّصته ${AR(f.delivered.length)} موضوع، كل واحد فيهن مع مراجعه.`
+    ],
+    remaining: [
+      (f) => `باقي على مرحلتي ${AR(f.count)}: ${titlesPhrase(f.now)}. ما بعطيك وقت محدد وأخلف بوعد، بس أول ما يخلص بتشوفه بمرحلة الكتابة بالتقارير.`,
+      (f) => `باقي ${AR(f.count)} ${f.count === 1 ? 'موضوع' : 'مواضيع'} عندي. الشغل ما بينزل بضغطة زر: تنقيح المصادر بياخد وقته.`
+    ],
+    done: [
+      (f) => `لسا. ${firstTitle(f.now)} بين إيديّ، ولما أخلّصها بتشوفها على مرحلة الكتابة بالتقارير.`,
+      (f) => `مو كلّه. ${titlesPhrase(f.now)} لسا عندي، وباقي مراجعة الأدلة.`
+    ],
+    doneAll: [
+      (f) => f.delivered.length ? `خلص اللي عندي. سلّمت ${AR(f.delivered.length)} موضوع للي بعدي، وما في شي واقف على مرحلتي.` : `ما في شي عندي أصلاً: لسا ما وصلني ولا موضوع.`,
+      (f) => `إيه، مرحلتي فاضية: ${AR(f.delivered.length)} موضوع سلّمتهن ومصادرهن معهن.`
+    ],
+    slow: [
+      (f) => `ما في تعطيل من ناحيتي: عندي ${AR(f.count)} موضوع على مرحلتي${f.upstream.length ? `، وفي ${AR(f.upstream.length)} لسا ما وصلوني من قبل` : ''}. كل خطوة بتنسجل بالتقارير، وما بخبّي شي.`,
+      (f) => `الشغل عم يمشي، بس البحث ما بيستعجل. عندي ${AR(f.count)} موضوع${f.upstream.length ? `، و${AR(f.upstream.length)} لسا بالطريق إلي` : '، وما في شي لسا بالطريق'}.`
+    ],
+    when: [
+      (f) => `ما عندي تاريخ أعطيك ياه وأخلف بوعد. عندي ${AR(f.count)} على مرحلتي${f.upstream.length ? `، و${AR(f.upstream.length)} لسا بالطريق` : ''}. أول ما يخلص بيبين بالتقارير.`
+    ],
+    ack: [
+      (f, m) => `تمام، وصلت. أنا على «${m.stage}» وعندي ${AR(f.count)}.`,
+      (f) => `ماشي. بكمّل شغلي وبترجع تشوف التحديث بالتقارير.`
+    ],
+    how: [
+      () => `أبدأ بتحرير محل النزاع، بعدها الأدلة من مصادرها، بعدها الخلاف وأقوال أهل العلم، وآخر شي خلاصة ومراجع.`
+    ],
+    task: [
+      (f, m) => `سجّلتها. بتنزل على مرحلتي «${m.stage}» وبتشوفها بالتقارير. مخرجي: ${m.output}`,
+      (f, m) => `تمام، صار عندي موضوع جديد على «${m.stage}». ببلّش فيه بعد ${f.count ? firstTitle(f.now) : 'ما أخلّص اللي بين إيديّ'}.`
+    ],
+    edit: [
+      () => `فهمت. إذا بدك تغيّر الزاوية أو المصدر، انقل الموضوع لمرحلتي من التقارير واكتبلي شو بدك بالضبط، وبرجع أحرّره.`
+    ],
+    greet: [
+      () => `أهلًا. أنا على البحث: أراجع المسألة وأدلّتها. اسألني وين وصلت أو شو ناقص.`
+    ],
+    thanks: [
+      () => `تسلم. أي مسألة بدك أحرّرها، اكتبها هون.`
+    ],
+    other: [
+      (f) => `مسجّل عندي. أنا على مرحلة «بحث» وعندي ${AR(f.count)} موضوع${f.count ? `، أولّها ${firstTitle(f.now)}` : ''}. إذا بدك أعطيك تفصيل عن أي واحد فيهن، سمّيه.`,
+      (f) => `سامعك. شغلي البحث والأدلة، وعندي هلق ${AR(f.count)} على مرحلتي. تحب أحكيلك عن ${f.count ? firstTitle(f.now) : 'اللي سلّمته'}؟`
+    ]
+  },
+
+  writer: {
+    progress: [
+      (f) => `عندي ${AR(f.count)}: ${titlesPhrase(f.now)}. قاعد اكتبه بلغة إلقاء مو لغة مكتوبة، جملة قصيرة لكل مقطع.`,
+      (f) => `اللي عندي هلق ${titlesPhrase(f.now)}. صار نصّه سكربت والباقي توقيت ومقاطع، وكل مقطع مسكّر لحاله.`
+    ],
+    progressEmpty: [
+      (f) => `ما في شي عندي هلق. سلّمت ${AR(f.delivered.length)} سكربت للمونتاج، وأول ما يوصلني بحث جديد بكتبه.`,
+      (f) => `مرحلتي فاضية: ${AR(f.delivered.length)} سكربت خلصوا وراحوا لمعاذ.`
+    ],
+    remaining: [
+      (f) => `باقي ${AR(f.count)} عليّ: ${titlesPhrase(f.now)}. أول ما يخلص بيشوفه معاذ وبتبيّن بالتقارير.`,
+      (f) => `باقي ${AR(f.count)} ${f.count === 1 ? 'سكربت' : 'سكربتات'} عندي. ما بحب احكي وقت وبعدين أتأخر.`
+    ],
+    done: [
+      (f) => `لسا، ${firstTitle(f.now)} بين إيديّ. باقي عليه تظبيط المقاطع والتوقيت.`,
+      (f) => `مو بعد. ${titlesPhrase(f.now)} لسا عندي، ولما يخلص بينزل على المونتاج وبتشوفه بالتقارير.`
+    ],
+    doneAll: [
+      (f) => f.delivered.length ? `خلص. ${AR(f.delivered.length)} سكربت سلّمتهن، وما في شي واقف عندي.` : `ما في شي عندي: لسا ما وصلني ولا سكربت.`,
+      (f) => `إيه خلص، مرحلتي فاضية هلق: ${AR(f.delivered.length)} سكربت راحوا لمعاذ.`
+    ],
+    slow: [
+      (f) => `ما في تعطيل: عندي ${AR(f.count)} سكربت شغال عليهن${f.upstream.length ? `، وفي ${AR(f.upstream.length)} لسا ما وصلوني من البحث` : ''}. الكتابة بدها قعدة، مو ضغطة زر.`,
+      (f) => `الشغل ماشي. عندي ${AR(f.count)} على طاولتي${f.upstream.length ? `، و${AR(f.upstream.length)} بالطريق` : ''}. كل شي بيبين بالتقارير أول بأول.`
+    ],
+    when: [
+      (f) => `ما بعطيك وقت محدد. عندي ${AR(f.count)} سكربت${f.upstream.length ? `، و${AR(f.upstream.length)} لسا بالبحث` : ''}. الكتابة بدها قعدة.`
+    ],
+    ack: [
+      (f) => `وصلت. أنا على السكربت وعندي ${AR(f.count)}.`,
+      () => `تمام. بكمّل وبخبّرك أول ما يخلص.`
+    ],
+    how: [
+      () => `أستلم البحث، أقسّمه لمقاطع قصيرة، وأكتبه بصيغة الحكي: جملة وحدة لكل مقطع، ونسخة للطويل ونسخة للشورت.`
+    ],
+    task: [
+      (f, m) => `تمام، صار عندي «${m.stage}» جديد. بكتبه وأسلّمه لمعاذ، وبتشوفه بالتقارير.`,
+      (f, m) => `سجّلتها. بتنزل على «${m.stage}» وببلّش فيها بعد ${f.count ? firstTitle(f.now) : 'ما أخلّص اللي عندي'}.`
+    ],
+    edit: [
+      () => `ماشي. قوللي شو بدك يتغيّر بالنص بالضبط، وإذا بدك نغيّر الترتيب انقل الموضوع لمرحلتي من التقارير.`
+    ],
+    greet: [
+      () => `هلا. أنا سعد، على الكتابة. اسألني وين وصلت أو شو بدك يتغيّر بالسكربت.`
+    ],
+    thanks: [
+      () => `يعافيك. أي سكربت بدك ياه، اكتبلي هون.`
+    ],
+    other: [
+      (f) => `فهمانك. أنا على السكربت وعندي ${AR(f.count)}${f.count ? `، أولّها ${firstTitle(f.now)}` : ''}. بدك تفصيل عن واحد فيهن؟`,
+      (f) => `تمام. اللي عندي ${AR(f.count)} سكربت. إذا بدك، احكيلي عن أي موضوع وأنا بقولك وين وصلت فيه.`
+    ]
+  },
+
+  producer: {
+    progress: [
+      (f) => `عندي ${AR(f.count)}: ${titlesPhrase(f.now)}. شغال عليه: ترتيب مشاهد ومؤثرات طبيعية، بدون موسيقى.`,
+      (f) => `عندي ${titlesPhrase(f.now)}. ترتيب المشاهد صار، وباقي تظبيط الصوت والنسخة القصيرة.`
+    ],
+    progressEmpty: [
+      (f) => `ما في شي عندي. ${AR(f.delivered.length)} فيديو خلصوا وراحوا لهاني، وأول ما يوصلني سكربت ببلّش.`,
+      (f) => `فاضي هلق: ${AR(f.delivered.length)} فيديو سلّمتهن لهاني.`
+    ],
+    remaining: [
+      (f) => `باقي ${AR(f.count)}: ${titlesPhrase(f.now)}. بيطلع على النشر أول ما يخلص.`,
+      (f) => `باقي ${AR(f.count)} ${f.count === 1 ? 'فيديو' : 'فيديوهات'} عندي. المونتاج بياخد وقته.`
+    ],
+    done: [
+      (f) => `لسا. ${firstTitle(f.now)} بالمونتاج، وباقي تظبيط الصوت.`,
+      (f) => `مو بعد. ${titlesPhrase(f.now)} عندي، ولما يخلص بينزل على النشر.`
+    ],
+    doneAll: [
+      (f) => f.delivered.length ? `خلص. ${AR(f.delivered.length)} فيديو سلّمتهم لهاني، وما في شي على طاولتي.` : `ما في شي عندي: لسا ما وصلني ولا سكربت للمونتاج.`,
+      (f) => `إيه، ما في شي عندي هلق. ${AR(f.delivered.length)} فيديو ممنتجين وراحوا للنشر.`
+    ],
+    slow: [
+      (f) => `ما في تأخير: عندي ${AR(f.count)} فيديو${f.upstream.length ? `، وفي ${AR(f.upstream.length)} لسا بالسكربت` : ''}. المونتاج بدّه وقت، والمؤثرات الطبيعية بتاخد أكتر من الموسيقى الجاهزة.`,
+      (f) => `ماشي الشغل. ${AR(f.count)} عندي${f.upstream.length ? ` و${AR(f.upstream.length)} بالطريق` : ''}. أول ما يخلص بينزل على النشر.`
+    ],
+    when: [
+      (f) => `ما في وقت محدد. عندي ${AR(f.count)} فيديو${f.upstream.length ? `، و${AR(f.upstream.length)} لسا بالسكربت` : ''}. أول ما يخلص بينزل على النشر.`
+    ],
+    ack: [
+      (f) => `وصلت. عندي ${AR(f.count)} بالمونتاج.`,
+      () => `تمام. بكمّل وبخبّرك.`
+    ],
+    how: [
+      () => `أستلم السكربت، أرتّب المشاهد على قواعد ثابتة، أركّب مؤثرات طبيعية فقط، وبعدها نسخة للطويل ونسخة للشورت.`
+    ],
+    task: [
+      (f, m) => `تمام، صار عندي «${m.stage}». ببلّش فيه وأسلّمه لهاني، وبتشوفه بالتقارير.`,
+      (f, m) => `سجّلتها على «${m.stage}». ببلّش بعد ${f.count ? firstTitle(f.now) : 'ما أخلّص اللي عندي'}.`
+    ],
+    edit: [
+      () => `ماشي. قوللي شو بدك يتغيّر بالمونتاج: ترتيب المشاهد، الصوت، أو النسخة القصيرة.`
+    ],
+    greet: [
+      () => `أهلين. أنا معاذ، على المونتاج. اسألني وين وصلت أو شو بدك يتغيّر بالفيديو.`
+    ],
+    thanks: [
+      () => `تسلم. أي فيديو بدك ياه، اكتبلي.`
+    ],
+    other: [
+      (f) => `تمام. عندي ${AR(f.count)} فيديو بالمونتاج${f.count ? `، أولّها ${firstTitle(f.now)}` : ''}. بدك تفصيل؟`,
+      (f) => `سامعك. ${AR(f.count)} عندي على طاولتي، وكل شي بيبين بالتقارير أول ما يخلص.`
+    ]
+  },
+
+  publisher: {
+    progress: [
+      (f) => `عندي ${AR(f.count)}: ${titlesPhrase(f.now)}.${f.pending.length ? ` ومنهن ${AR(f.pending.length)} ناقصهن موافقتك قبل النشر.` : ' وكل اللي عندي موافقاتهن كاملة.'}`,
+      (f) => `${titlesPhrase(f.now)}. جهّزت العنوان والوصف والكلمات المفتاحية وفكرة المصغرة${f.pending.length ? `، وناطر موافقتك على ${AR(f.pending.length)}` : ''}.`
+    ],
+    progressEmpty: [
+      (f) => `ما في شي عندي هلق. ${AR(f.published.length)} موضوع منشور، وأول ما يوصلني فيديو ممنتج بجهّز نشره.`,
+      (f) => `فاضي: كل اللي عندي خلص، و${AR(f.published.length)} موضوع منشور على القناة.`
+    ],
+    remaining: [
+      (f) => `باقي ${AR(f.count)}: ${titlesPhrase(f.now)}.${f.pending.length ? ` وناقص موافقتك على ${AR(f.pending.length)}، وما بينشر قبلها.` : ' وكلّهن موافقاتهن كاملة.'}`,
+      (f) => `باقي ${AR(f.count)} ${f.count === 1 ? 'موضوع' : 'مواضيع'} عندي. النشر بيوقف على موافقتك، مو عليّ.`
+    ],
+    done: [
+      (f) => `لسا. ${firstTitle(f.now)} بين إيديّ${f.pending.length ? '، وناطر موافقتك عليه' : ''}.`,
+      (f) => `مو بعد. ${titlesPhrase(f.now)} لسا عندي على النشر.`
+    ],
+    doneAll: [
+      (f) => f.published.length ? `خلص اللي عندي، و${AR(f.published.length)} موضوع منشور على القناة.` : `ما في شي عندي للنشر، ولسا ما في موضوع جاهز.`,
+      (f) => `إيه، ما في شي ناقص عندي. ${AR(f.published.length)} موضوع طلع للناس.`
+    ],
+    slow: [
+      (f) => `ما في تأخير من ناحيتي: عندي ${AR(f.count)} على النشر${f.pending.length ? `، ومنهن ${AR(f.pending.length)} ناطر موافقتك` : ''}. النشر ما بيمشي إلا بموافقة شرعية وفنية.`,
+      (f) => `الشغل واقف على الموافقات مو عليّ: ${AR(f.pending.length)} ناقصهن موافقة، و${AR(f.published.length)} منشورين.`
+    ],
+    when: [
+      (f) => `النشر ما بيمشي بوقت محدّد: بيوقف على موافقتك. عندي ${AR(f.count)}${f.pending.length ? `، و${AR(f.pending.length)} ناقصهن موافقة` : ''}.`
+    ],
+    ack: [
+      (f) => `وصلت. عندي ${AR(f.count)} على النشر${f.pending.length ? `، و${AR(f.pending.length)} ناطر موافقتك` : ''}.`,
+      () => `تمام. بجهّز النشر وبخبّرك.`
+    ],
+    how: [
+      () => `أجهّز ثلاثة عناوين، الوصف والكلمات المفتاحية، فكرة المصغرة، وبعدها مراجعة الدقة والملاءمة قبل النشر.`
+    ],
+    task: [
+      (f, m) => `تمام، صار عندي «${m.stage}». بجهّز نشره، وبيوقف على موافقتك قبل ما يطلع.`,
+      (f, m) => `سجّلتها على «${m.stage}»، وبتبين بالتقارير.`
+    ],
+    edit: [
+      () => `ماشي. قوللي بدك تغيّر العنوان أو الوصف أو المصغرة، وأنا بظبّطها قبل النشر.`
+    ],
+    pending: [
+      (f) => f.pending.length
+        ? `ناقص موافقتك على ${AR(f.pending.length)}: ${titlesPhrase(f.pending)}. ما بينشر ولا واحد قبل الموافقة الشرعية والفنية.`
+        : `ما في شي ناقص موافقة. ${AR(f.published.length)} موضوع منشور، والباقي لسا ما وصلني.`
+    ],
+    greet: [
+      () => `أهلًا. أنا هاني، على النشر والمراجعة. اسألني وين وصلت أو شو ناقص قبل النشر.`
+    ],
+    thanks: [
+      () => `تسلم. أي شي بدك ياه قبل النشر، اكتبلي.`
+    ],
+    other: [
+      (f) => `تمام. عندي ${AR(f.count)} على النشر${f.pending.length ? `، و${AR(f.pending.length)} ناقصهن موافقة` : ''}. بدك أعطيك تفصيل عن واحد فيهن؟`,
+      (f) => `سامعك. اللي عندي ${AR(f.count)}، و${AR(f.published.length)} منشور. تحب أحكيلك عن ${f.count ? firstTitle(f.now) : 'اللي منشور'}؟`
+    ]
   }
-  if (/(متى|وقت|امتى|ايمتى|قديش|بكرا|اليوم)/.test(q)) return 'ما عندي وقت محدد، الشغل بيمشي مع الموافقات. أول ما يخلص شي بيبين بالتقارير.';
-  if (/(شكرا|مشكور|يعطيك|تسلم)/.test(q)) return 'تسلم. أي شي بدك ياه، اكتبه هون.';
-  if (/(مهمة|شغل|اعمل|ابدا|اشتغل|بدي منك|طلب|جهز)/.test(q)) return `سجّلتها. بتبلّش على مرحلة «${member.stage}»، وبتشوفها بالتقارير. مخرجي: ${member.output}`;
-  if (/(مشكل|خطا|غلط|ما عجبني|بدل|عدل)/.test(q)) return 'فهمت. انقل الموضوع لمرحلتي من التقارير أو ابعتلي التفاصيل، وبتنزل عندي من جديد.';
-  return `وصلتني. أنا على مرحلة «${member.stage}»، ومخرجي: ${member.output}`;
+};
+
+// لما ما يكون في شي على مرحلته: كلام طبيعي بدل أرقام فاضية
+const EMPTY_LINES = {
+  researcher: {
+    remaining: [
+      (f) => `ما في شي باقي عندي: مرحلتي فاضية. ${AR(f.delivered.length)} موضوع سلّمتهن، و${AR(f.upstream.length)} لسا بغرفة القرار ما وصلوني.`,
+      (f) => `ولا شي. كل اللي عندي خلص وراح للكتابة، و${AR(f.upstream.length)} لسا بالطريق.`
+    ],
+    slow: [
+      (f) => `ما في شي عندي عشان يتأخر: مرحلتي فاضية هلق. ${AR(f.upstream.length)} موضوع لسا بغرفة القرار، وأول ما يوصلوني ببلّش فيهم.`,
+      (f) => `التأخير مو عندي: ما في ولا موضوع على مرحلتي. ${AR(f.upstream.length)} لسا ما وصلوني.`
+    ],
+    other: [
+      (f) => `سامعك. ما في شي واقف عندي هلق، و${AR(f.upstream.length)} موضوع لسا بغرفة القرار. تحب نحكي عن واحد فيهن؟`,
+      (f) => `تمام. مرحلتي فاضية، وأنا جاهز أول ما يوصلني موضوع جديد.`
+    ]
+  },
+  writer: {
+    remaining: [
+      (f) => `ما في شي باقي عندي. سكربتاتي خلصت، و${AR(f.upstream.length)} موضوع لسا بالبحث قبل ما يوصلوني.`,
+      (f) => `ولا سكربت. سلّمت ${AR(f.delivered.length)} لمعاذ، والباقي لسا ما وصلني من البحث.`
+    ],
+    slow: [
+      (f) => `ما في شي عندي يتأخر: ما في سكربت على طاولتي هلق. ${AR(f.upstream.length)} لسا بالبحث.`,
+      (f) => `الشغل مو واقف عندي، ${AR(f.upstream.length)} موضوع لسا ما وصلوني من البحث.`
+    ],
+    other: [
+      (f) => `سامعك. ما في سكربت عندي هلق، و${AR(f.upstream.length)} لسا بالبحث. أول ما يوصلني بكتبه.`,
+      () => `تمام. أنا جاهز، بس ما في شي على طاولتي هلق.`
+    ]
+  },
+  producer: {
+    remaining: [
+      (f) => `ما في شي باقي عندي. ${AR(f.delivered.length)} فيديو سلّمتهم لهاني، و${AR(f.upstream.length)} لسا بالسكربت.`,
+      (f) => `ولا فيديو. الباقي لسا ما وصلني من الكتابة.`
+    ],
+    slow: [
+      (f) => `ما في تأخير عندي: ما في فيديو بالمونتاج هلق. ${AR(f.upstream.length)} لسا بالسكربت.`,
+      (f) => `ما في شي عندي عشان يتأخر، ${AR(f.upstream.length)} لسا قبل ما يوصلني.`
+    ],
+    other: [
+      (f) => `تمام. ما في فيديو عندي هلق، و${AR(f.upstream.length)} لسا بالسكربت. أول ما يوصلني ببلّش.`,
+      () => `ماشي. أنا فاضي وجاهز.`
+    ]
+  },
+  publisher: {
+    remaining: [
+      (f) => `ما في شي باقي عندي. ${AR(f.published.length)} موضوع منشور، و${AR(f.upstream.length)} لسا قبل النشر.`,
+      (f) => `ولا شي ناقص عندي هلق، و${AR(f.published.length)} منشور على القناة.`
+    ],
+    slow: [
+      (f) => `ما في تأخير من ناحيتي: ما في شي على النشر هلق. ${AR(f.upstream.length)} لسا قبل ما يوصلني.`,
+      (f) => `الشغل مو واقف عندي: ${AR(f.published.length)} منشور وما في شي ناقص.`
+    ],
+    other: [
+      (f) => `تمام. ما في شي عندي على النشر هلق، و${AR(f.published.length)} منشور. تحب نحكي عن اللي منشور؟`,
+      (f) => `سامعك. ${AR(f.published.length)} موضوع منشور، وما في شي ناقص موافقة.`
+    ]
+  }
+};
+
+function hashText(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) % 1000003;
+  return h;
+}
+
+function replyIntent(q) {
+  if (/(بطيء|بطي|بيطول|كتير وقت|متأخر|تأخير|ليش هالطول|ما خلص|لهلق|صارلي|طولت)/.test(q)) return 'slow';
+  if (/(متى|امتى|ايمتى|وقت|بكرا|اليوم|كم ساعة|كم يوم|قديش بدك|قديش بياخد)/.test(q)) return 'when';
+  if (/(كم ضل|كم بقي|كم باقي|قديش ضل|قديش باقي|باقي|شو ضل|كم بعد)/.test(q)) return 'remaining';
+  if (/(خلص|خلصت|خالص|انتهيت|جاهز|خلصتي|خلصنا)/.test(q)) return 'done';
+  if (/(وين وصلت|وصلت فيه|شو وصلت|شو عملت|شو صار|شو الاخبار|اخبار|تقدم|تطور|شو عندك|وين انت|شو شغلك|وين صرت)/.test(q)) return 'progress';
+  if (/(كيف بتشتغل|كيف تشتغل|شو الطريقة|من وين بتجيب|كيف تعمل|شو بتعمل بالضبط)/.test(q)) return 'how';
+  if (/(ناقص|موافق|موافقة|نشر|ينتظر)/.test(q)) return 'pending';
+  if (/(مهمة|شغل جديد|اعمل|ابدا|اشتغل|بدي منك|طلب|جهز|نفذ|ضيف)/.test(q)) return 'task';
+  if (/(مشكل|خطا|غلط|ما عجبني|بدل|عدل|غير|زبط|صحح)/.test(q)) return 'edit';
+  if (/(شكرا|مشكور|يعطيك|تسلم|الله يبارك|يعافيك)/.test(q)) return 'thanks';
+  if (/(سلام|مرحبا|هلا|اهلا|كيفك|شو اخبارك|كيف حالك|صباح|مساء|هاي)/.test(q)) return 'greet';
+  if (/(^| )(وصلت|تمام|طيب|اوك|ماشي|ايوه|اي|نعم|اكيد|حلو)( |$)/.test(q)) return 'ack';
+  return 'other';
+}
+
+function replyFor(member, text, nonce) {
+  const f = trackFacts(member);
+  const voice = VOICE[member.id] || VOICE.researcher;
+  const raw = String(text == null ? '' : text);
+  const q = ` ${raw.replace(/[.,!؟?،؛:…"'«»]/g, ' ').replace(/\s+/g, ' ')} `;
+  let intent = replyIntent(q);
+  if (intent === 'progress' && f.count === 0) intent = 'progressEmpty';
+  if (intent === 'done' && f.count === 0) intent = 'doneAll';
+  let bucket = voice[intent] || voice.other;
+  if (f.count === 0) {
+    const emptySet = EMPTY_LINES[member.id] || {};
+    if (intent === 'remaining' && emptySet.remaining) bucket = emptySet.remaining;
+    else if (intent === 'slow' && emptySet.slow) bucket = emptySet.slow;
+    else if (intent === 'other' && emptySet.other) bucket = emptySet.other;
+  }
+  const pick = bucket[hashText(`${member.id}|${q}|${nonce || 0}`) % bucket.length];
+  return pick(f, member);
 }
 
 function addTaskFor(member, title, note) {
@@ -311,9 +653,13 @@ function addTaskFor(member, title, note) {
   write(KEY.stages, state.stages);
   const thread = read(KEY.chat(member.id), []);
   thread.push({ at: stamp(), text: `مهمة جديدة: ${title}${note ? ' — ' + note : ''}`, from: 'me' });
-  thread.push({ at: stamp(), text: `تمام، صار عندي «${title}» على مرحلة «${member.stage}». بتبلّش فيه وبتشوفه بالتقارير.`, from: 'them' });
+  const f = trackFacts(member);
+  const total = f.count;
+  thread.push({ at: stamp(), text: `${member.name}: صار عندي «${title}» على «${member.stage}». صار عندي ${AR(total)} ${total === 1 ? 'موضوع' : 'مواضيع'}، وبتشوفه بالتقارير.`, from: 'them' });
   write(KEY.chat(member.id), thread);
 }
+
+const typingState = {};
 
 function talkHtml(member, opts) {
   const compact = !!(opts && opts.compact);
@@ -330,11 +676,11 @@ function talkHtml(member, opts) {
   return `<div data-talk="${esc(member.id)}">
     <div class="talk-head">
       <strong>${esc(member.name)}، ${esc(member.title)}</strong>
-      <span class="talk-stat">عنده ${p.now.length} · سلّم ${p.done}</span>
+      <span class="talk-stat">عنده ${AR(p.now.length)} · سلّم ${AR(p.done)}</span>
     </div>
     ${compact ? '' : '<p class="caption" style="margin:2px 0 6px">شغله الآن</p>'}
     ${nowList}
-    <ul class="talk-log">${rows || '<li class="talk-them">اكتبلي تحت وأنا بجاوبك.</li>'}</ul>
+    <ul class="talk-log">${rows || '<li class="talk-them">اكتبلي تحت وأنا بجاوبك.</li>'}${typingState[member.id] ? '<li class="talk-them"><em>يكتب…</em></li>' : ''}</ul>
     <div class="talk-send">
       <input data-talk-input type="text" placeholder="اكتب لـ ${esc(member.name)}…" />
       <button class="btn small primary" data-talk-send>أرسل</button>
@@ -348,7 +694,7 @@ function talkHtml(member, opts) {
       <label class="field"><span>ملاحظة (اختياري)</span><input data-task-note type="text" placeholder="شو بدك يركز عليه" /></label>
       <button class="btn small primary" data-task-add>ضيفها عند ${esc(member.name)}</button>
     </details>
-    <p class="caption">الردود جاهزة جوّا التطبيق حسب كلماتك، مو ذكاء اصطناعي ولا شخص حقيقي. المهمة اللي بتضيفها بتنزل على مرحلته وبتبين بالتقارير.</p>
+    <p class="caption">الردود مكتوبة جوّا التطبيق وبتتختار حسب كلماتك، وكل رقم فيها من مسارك الحقيقي. ما في ذكاء اصطناعي ولا شخص حقيقي بيرد. المهمة اللي بتضيفها بتنزل على مرحلته وبتبين بالتقارير.</p>
   </div>`;
 }
 
@@ -362,9 +708,16 @@ function wireTalk(root, member, refresh) {
     if (!text) return;
     const thread = read(KEY.chat(member.id), []);
     thread.push({ at: stamp(), text, from: 'me' });
-    thread.push({ at: stamp(), text: replyFor(member, text), from: 'them' });
     write(KEY.chat(member.id), thread);
+    typingState[member.id] = true;
     refresh();
+    window.setTimeout(() => {
+      typingState[member.id] = false;
+      const latest = read(KEY.chat(member.id), []);
+      latest.push({ at: stamp(), text: replyFor(member, text, latest.length), from: 'them' });
+      write(KEY.chat(member.id), latest);
+      refresh();
+    }, 600 + Math.min(900, text.length * 30));
   };
   if (send) send.addEventListener('click', doSend);
   if (input) input.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); doSend(); } });
@@ -742,10 +1095,20 @@ function stopGame() {
   game = null;
 }
 
-function startGame() {
+let gameToken = 0;
+async function startGame() {
   stopGame();
+  const token = ++gameToken;
   const canvas = document.getElementById('game-canvas');
   if (!canvas) return;
+  let THREE;
+  try {
+    THREE = await import('./three.module.min.js');
+  } catch (error) {
+    canvas.insertAdjacentHTML('afterend', '<p class="caption">ما قدرنا نحمّل ملف الـ3D. جرّب تحديث الصفحة، أو استعمل التابات: المحادثات والتقارير شغالة بدون الـ3D.</p>');
+    return;
+  }
+  if (token !== gameToken || !canvas.isConnected) return;
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -1099,7 +1462,7 @@ function startGame() {
 
   const resize = () => {
     if (!canvas.isConnected) return;
-    const dpr = Math.min(1.8, window.devicePixelRatio || 1);
+    const dpr = Math.min((navigator.hardwareConcurrency || 4) <= 4 ? 1.4 : 1.8, window.devicePixelRatio || 1);
     const width = canvas.clientWidth || 320;
     const height = Math.round(width * 0.72);
     canvas.style.height = height + 'px';
