@@ -3,6 +3,7 @@ const STAGES = ['فكرة', 'بحث', 'سكربت', 'مونتاج', 'نشر'];
 const ROOM_OF = { 'فكرة': 'غرفة القرار', 'بحث': 'غرفة البحث', 'سكربت': 'غرفة الكتابة', 'مونتاج': 'غرفة المونتاج', 'نشر': 'غرفة النشر' };
 const OWNER_OF = { 'فكرة': 'أنت', 'بحث': 'أمين', 'سكربت': 'سعد', 'مونتاج': 'معاذ', 'نشر': 'هاني' };
 const CHANNEL_URL = 'https://youtube.com/channel/UCm9iILH0RaDxs867pd9hHvg';
+const VERSION = '4';
 
 const MEMBERS = [
   {
@@ -341,7 +342,7 @@ function render() {
     <p class="intro">امشِ بين غرف المكتب، شوف كل عضو على شو شغال، وارفع فكرتك في غرفة القرار.</p>
     ${tabsHtml()}
     ${view()}
-    <p class="closing">الاسم MOD0، والأدوار والمخرجات من خطتك. قناة العمل: <a href="${CHANNEL_URL}" target="_blank" rel="noopener">قاسم الصفدي على يوتيوب</a>. كل شي محفوظ على جهازك.</p>`;
+    <p class="closing">الاسم MOD0، والأدوار والمخرجات من خطتك. قناة العمل: <a href="${CHANNEL_URL}" target="_blank" rel="noopener">قاسم الصفدي على يوتيوب</a>. كل شي محفوظ على جهازك. نسخة ${VERSION}.</p>`;
   wire();
   afterRender();
 }
@@ -547,37 +548,41 @@ function wireReader() {
   }
 }
 
-// ================= الشركة: امشِ وتجوّل =================
-const WORLD = { w: 480, h: 360 };
-const CORRIDOR = { x1: 14, y1: 150, x2: 466, y2: 210 };
-const ROOMS = [
-  { id: 'researcher', label: 'غرفة البحث', x: 14, y: 40, w: 140, h: 110, side: 'bottom', door: { x: 60, w: 48 }, tint: '#edf3ec' },
-  { id: 'writer', label: 'غرفة الكتابة', x: 170, y: 40, w: 140, h: 110, side: 'bottom', door: { x: 216, w: 48 }, tint: '#f8f2ea' },
-  { id: 'producer', label: 'غرفة المونتاج', x: 326, y: 40, w: 140, h: 110, side: 'bottom', door: { x: 372, w: 48 }, tint: '#efeaf4' },
-  { id: 'publisher', label: 'غرفة النشر', x: 14, y: 210, w: 216, h: 110, side: 'top', door: { x: 98, w: 48 }, tint: '#fbf4e5' },
-  { id: 'meeting', label: 'غرفة القرار', x: 246, y: 210, w: 220, h: 110, side: 'top', door: { x: 332, w: 48 }, tint: '#f3efeb' }
-];
+// ================= الشركة: مكتب ثلاثي الأبعاد =================
+const OFFICE = {
+  corridor: { x1: 0.7, z1: 7.5, x2: 23.3, z2: 10.5 },
+  rooms: [
+    { id: 'researcher', label: 'غرفة البحث', x1: 0.7, z1: 2, x2: 7.7, z2: 7.5, side: 'south', tint: '#e9f1e8' },
+    { id: 'writer', label: 'غرفة الكتابة', x1: 8.4, z1: 2, x2: 15.4, z2: 7.5, side: 'south', tint: '#f8f1e7' },
+    { id: 'producer', label: 'غرفة المونتاج', x1: 16.1, z1: 2, x2: 23.3, z2: 7.5, side: 'south', tint: '#efe9f6' },
+    { id: 'publisher', label: 'غرفة النشر', x1: 0.7, z1: 10.5, x2: 11, z2: 16, side: 'north', tint: '#fbf3e0' },
+    { id: 'meeting', label: 'غرفة القرار', x1: 11.7, z1: 10.5, x2: 23.3, z2: 16, side: 'north', tint: '#f3ede8' }
+  ]
+};
 const GAME_MEMBERS = [
-  { id: 'researcher', name: 'أمين', x: 112, y: 96 },
-  { id: 'writer', name: 'سعد', x: 262, y: 96 },
-  { id: 'producer', name: 'معاذ', x: 418, y: 96 },
-  { id: 'publisher', name: 'هاني', x: 168, y: 264 }
+  { id: 'researcher', name: 'أمين', x: 4.4, z: 5.0, color: '#3b2a26' },
+  { id: 'writer', name: 'سعد', x: 11.6, z: 5.0, color: '#3b2a26' },
+  { id: 'producer', name: 'معاذ', x: 19.6, z: 5.0, color: '#3b2a26' },
+  { id: 'publisher', name: 'هاني', x: 5.6, z: 13.4, color: '#3b2a26' }
 ];
-const MEETING_SEATS = [[300, 240], [412, 240], [300, 292], [412, 292]];
+const MEETING_SEATS = [[15.4, 12.4], [19.6, 12.4], [15.4, 14.6], [19.6, 14.6]];
+const WALL_H = 1.15;
 let game = null;
 
-function roomAt(x, y) {
-  return ROOMS.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) || null;
+function officeRoomAt(x, z) {
+  return OFFICE.rooms.find((r) => x >= r.x1 && x <= r.x2 && z >= r.z1 && z <= r.z2) || null;
 }
 
-function walkable(x, y) {
-  if (x < 20 || x > WORLD.w - 20 || y < 30 || y > WORLD.h - 30) return false;
-  const inCorridor = x >= CORRIDOR.x1 && x <= CORRIDOR.x2 && y >= CORRIDOR.y1 && y <= CORRIDOR.y2;
-  if (inCorridor) return true;
-  const room = roomAt(x, y);
+function officeWalkable(x, z) {
+  if (x < 1.1 || x > 22.9 || z < 2.4 || z > 15.6) return false;
+  const c = OFFICE.corridor;
+  if (x >= c.x1 && x <= c.x2 && z >= c.z1 && z <= c.z2) return true;
+  const room = officeRoomAt(x, z);
   if (!room) return false;
-  const nearEdge = room.side === 'bottom' ? y > room.y + room.h - 16 : y < room.y + 16;
-  if (nearEdge) return x >= room.door.x && x <= room.door.x + room.door.w;
+  const doorC = (room.x1 + room.x2) / 2;
+  const inDoor = Math.abs(x - doorC) < 1.3;
+  const nearEdge = room.side === 'south' ? z > room.z2 - 0.9 : z < room.z1 + 0.9;
+  if (nearEdge && !inDoor) return false;
   return true;
 }
 
@@ -592,18 +597,17 @@ function gameGreeting(member) {
 }
 
 function viewGame() {
-  const hint = 'حرّك بإصبعك على الخريطة أو بأسهم الكيبورد. قرّب من أي عضو ليحكي معك.';
   return `
   <section class="group">
     <p class="group-label">الشركة</p>
     <h2>امشِ في المكتب</h2>
-    <div class="game-wrap"><canvas id="game-canvas" aria-label="خريطة المكتب"></canvas></div>
+    <div class="game-wrap"><canvas id="game-canvas" aria-label="مكتب ثلاثي الأبعاد"></canvas></div>
     <div class="btn-row" id="game-goto">
-      ${ROOMS.map((r) => `<button class="btn small" data-goto="${esc(r.id)}">${esc(r.label)}</button>`).join('')}
+      ${OFFICE.rooms.map((r) => `<button class="btn small" data-goto="${esc(r.id)}">${esc(r.label)}</button>`).join('')}
     </div>
     <div class="note" id="game-panel">اقرأ الخريطة…</div>
     <div class="btn-row"><button class="btn small" id="game-speak">اسمع العضو القريب</button></div>
-    <p class="caption">${hint}</p>
+    <p class="caption">حرّك بإصبعك على الشاشة أو بأسهم الكيبورد. قرّب من أي عضو ليحكي معك.</p>
   </section>`;
 }
 
@@ -627,18 +631,21 @@ function startGame() {
   const canvas = document.getElementById('game-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  const state = { x: 240, y: 180, keys: {}, joy: null, room: null, near: null, last: 0 };
-  game = { canvas, ctx, state, raf: 0, scale: 1 };
+  const state = { x: 12, z: 9, dir: 0, moving: false, keys: {}, joy: null, room: null, near: null, last: 0 };
+  const cam = { x: 12, y: 7.4, z: 1.2, follow: 0 };
+  game = { canvas, ctx, state, cam, raf: 0, w: 0, h: 0, f: 0 };
 
   const resize = () => {
     if (!game || !canvas.isConnected) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const width = canvas.clientWidth || 320;
-    const height = Math.round(width * 0.75);
+    const height = Math.round(width * 0.78);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     canvas.style.height = height + 'px';
-    game.scale = canvas.width / WORLD.w;
+    game.w = canvas.width;
+    game.h = canvas.height;
+    game.f = (game.h / 2) / Math.tan((30 * Math.PI) / 180);
   };
   resize();
   game.onResize = resize;
@@ -657,21 +664,18 @@ function startGame() {
   window.addEventListener('keyup', game.onKeyUp);
 
   let joyStart = null;
-  const pointerPos = (event) => {
+  const local = (event) => {
     const rect = canvas.getBoundingClientRect();
-    return { x: (event.clientX - rect.left) / rect.width * WORLD.w, y: (event.clientY - rect.top) / rect.height * WORLD.h };
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
-  game.onPointerDown = (event) => {
-    joyStart = pointerPos(event);
-    canvas.setPointerCapture?.(event.pointerId);
-  };
+  game.onPointerDown = (event) => { joyStart = local(event); canvas.setPointerCapture?.(event.pointerId); };
   game.onPointerMove = (event) => {
     if (!joyStart) return;
-    const now = pointerPos(event);
+    const now = local(event);
     const dx = now.x - joyStart.x;
     const dy = now.y - joyStart.y;
     const len = Math.hypot(dx, dy);
-    state.joy = len < 4 ? null : { dx: dx / len, dy: dy / len };
+    state.joy = len < 6 ? null : { dx: dx / len, dy: dy / len };
   };
   game.onPointerUp = () => { joyStart = null; state.joy = null; };
   canvas.addEventListener('pointerdown', game.onPointerDown);
@@ -681,16 +685,12 @@ function startGame() {
   canvas.addEventListener('pointerleave', game.onPointerUp);
 
   document.querySelectorAll('[data-goto]').forEach((btn) => btn.addEventListener('click', () => {
-    const room = ROOMS.find((r) => r.id === btn.dataset.goto);
+    const room = OFFICE.rooms.find((r) => r.id === btn.dataset.goto);
     if (!room) return;
-    const gmember = GAME_MEMBERS.find((m) => m.id === room.id);
-    if (gmember) {
-      state.x = Math.max(room.x + 26, gmember.x - 36);
-      state.y = gmember.y;
-    } else {
-      state.x = room.door.x + room.door.w / 2;
-      state.y = room.y + 54;
-    }
+    const member = GAME_MEMBERS.find((m) => m.id === room.id);
+    if (member) { state.x = member.x - 1.4; state.z = member.z + 0.6; }
+    else { state.x = (room.x1 + room.x2) / 2; state.z = (room.z1 + room.z2) / 2 + 0.6; }
+    cam.x = state.x; cam.z = state.z - 7.8;
     updatePanel();
   }));
 
@@ -704,7 +704,7 @@ function startGame() {
   const updatePanel = (message) => {
     const panel = document.getElementById('game-panel');
     if (!panel) return;
-    const room = state.room ? ROOMS.find((r) => r.id === state.room) : null;
+    const room = state.room ? OFFICE.rooms.find((r) => r.id === state.room) : null;
     const memberHere = state.near ? MEMBERS.find((m) => m.id === state.near.id) : null;
     const lines = [];
     if (memberHere) lines.push(`<strong>${esc(memberHere.name)}، ${esc(memberHere.title)}</strong><br />${esc(gameGreeting(state.near))}`);
@@ -718,122 +718,175 @@ function startGame() {
     panel.innerHTML = lines.join('<br />');
   };
 
-  const drawRoom = (room) => {
-    const c = game.ctx;
-    c.fillStyle = room.tint;
-    c.fillRect(room.x, room.y, room.w, room.h);
-    c.strokeStyle = '#4d3533';
-    c.lineWidth = 3;
-    c.strokeRect(room.x, room.y, room.w, room.h);
-    // door gap
-    c.strokeStyle = room.tint;
-    c.lineWidth = 5;
-    const dy = room.side === 'bottom' ? room.y + room.h : room.y;
-    c.beginPath();
-    c.moveTo(room.door.x, dy);
-    c.lineTo(room.door.x + room.door.w, dy);
-    c.stroke();
-    c.fillStyle = room.tint;
-    c.fillRect(room.x + 2, room.y + 2, room.w - 4, 20);
-    c.fillStyle = '#6f5854';
-    c.font = '600 11px system-ui, sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(room.label, room.x + room.w / 2, room.y + 13);
-    c.textBaseline = 'alphabetic';
+  // ---- إسقاط ثلاثي الأبعاد ----
+  // كاميرا ثابتة خلف الشخصية وفوقها: ارتفاع 7.4، مسافة 7.8، بتنظر لجهة اللاعب.
+  const CAM_H = 7.4;
+  const CAM_BACK = 7.8;
+  const LOOK_H = 0.9;
+  const project = (px, py, pz) => {
+    const vx = px - cam.x;
+    const vy = py - CAM_H;
+    const vz = pz - cam.z;
+    const xv = vx;
+    const yv = vy * 0.768 + vz * 0.640;
+    const zv = -vy * 0.640 + vz * 0.768;
+    if (zv < 0.35) return null;
+    const scale = game.f / zv;
+    return { x: game.w / 2 + xv * scale, y: game.h * 0.52 - yv * scale, depth: zv, scale };
   };
 
-  const draw = () => {
-    const c = game.ctx;
-    const s = game.scale;
-    c.setTransform(s, 0, 0, s, 0, 0);
-    c.clearRect(0, 0, WORLD.w, WORLD.h);
-    c.fillStyle = '#f4efec';
-    c.fillRect(0, 0, WORLD.w, WORLD.h);
-    c.fillStyle = '#efe7e1';
-    c.fillRect(CORRIDOR.x1, CORRIDOR.y1, CORRIDOR.x2 - CORRIDOR.x1, CORRIDOR.y2 - CORRIDOR.y1);
-    ROOMS.forEach(drawRoom);
+  const quad = (points, fill, stroke) => {
+    const pts = points.map((p) => project(p[0], p[1], p[2]));
+    if (pts.some((p) => !p)) return null;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+    return pts.reduce((sum, p) => sum + p.depth, 0) / pts.length;
+  };
 
-    // table in the meeting room
-    c.fillStyle = '#d9c7bb';
-    c.beginPath();
-    c.arc(356, 266, 18, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#4d3533';
-    MEETING_SEATS.forEach(([x, y]) => {
-      c.beginPath();
-      c.arc(x, y, 11, 0, Math.PI * 2);
-      c.fill();
+  const floorQuad = (x1, z1, x2, z2, fill) => ({ depth: 0, draw: () => quad([[x1, 0, z1], [x2, 0, z1], [x2, 0, z2], [x1, 0, z2]], fill, null) });
+
+  const wall = (x1, z1, x2, z2, fill) => {
+    const mid = { x: (x1 + x2) / 2, z: (z1 + z2) / 2 };
+    const p = project(mid.x, WALL_H / 2, mid.z);
+    return {
+      depth: p ? p.depth : 0,
+      draw: () => quad([[x1, 0, z1], [x2, 0, z2], [x2, WALL_H, z2], [x1, WALL_H, z1]], fill, '#c9b7ab')
+    };
+  };
+
+  const box = (cx, cz, w, d, h, top, side) => {
+    const p = project(cx, h / 2, cz);
+    return {
+      depth: p ? p.depth : 0,
+      draw: () => {
+        quad([[cx - w / 2, 0, cz + d / 2], [cx + w / 2, 0, cz + d / 2], [cx + w / 2, h, cz + d / 2], [cx - w / 2, h, cz + d / 2]], side, null);
+        quad([[cx - w / 2, h, cz - d / 2], [cx + w / 2, h, cz - d / 2], [cx + w / 2, h, cz + d / 2], [cx - w / 2, h, cz + d / 2]], top, '#c9b7ab');
+      }
+    };
+  };
+
+  const character = (who, color, isPlayer) => {
+    const base = project(who.x, 0, who.z);
+    const p = project(who.x, 0.9, who.z);
+    return {
+      depth: p ? p.depth : 0,
+      draw: () => {
+        if (!base) return;
+        const scale = base.scale;
+        const hgt = 1.75 * scale;
+        const wid = Math.max(8, hgt * 0.42);
+        ctx.fillStyle = 'rgba(77,53,51,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(base.x, base.y, wid * 0.6, wid * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(base.x - wid / 2, base.y - hgt * 0.78, wid, hgt * 0.78, wid * 0.34);
+        ctx.fill();
+        ctx.fillStyle = '#f0d9c8';
+        ctx.beginPath();
+        ctx.arc(base.x, base.y - hgt * 0.9, wid * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fdfcfb';
+        ctx.font = `600 ${Math.max(8, wid * 0.42)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(who.name.slice(0, 1), base.x, base.y - hgt * 0.46);
+        ctx.fillStyle = '#4d3533';
+        ctx.font = `600 ${Math.max(8, wid * 0.36)}px system-ui, sans-serif`;
+        ctx.fillText(who.name, base.x, base.y + Math.max(11, wid * 0.55));
+      }
+    };
+  };
+
+  const roomLabel = (room) => {
+    const cx = (room.x1 + room.x2) / 2;
+    const cz = room.side === 'south' ? room.z1 + 0.9 : room.z2 - 0.9;
+    const p = project(cx, WALL_H + 0.5, cz);
+    if (!p) return null;
+    return {
+      depth: p.depth - 0.01,
+      draw: () => {
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        const width = ctx.measureText(room.label).width + 14;
+        ctx.fillStyle = 'rgba(255,253,251,0.92)';
+        ctx.beginPath();
+        ctx.roundRect(p.x - width / 2, p.y - 14, width, 20, 6);
+        ctx.fill();
+        ctx.fillStyle = '#6f5854';
+        ctx.fillText(room.label, p.x, p.y);
+      }
+    };
+  };
+
+  const scene = () => {
+    const list = [];
+    quad([[0, 0, 0], [24, 0, 0], [24, 0, 18], [0, 0, 18]], '#efe7e1', null);
+    quad([[OFFICE.corridor.x1, 0, OFFICE.corridor.z1], [OFFICE.corridor.x2, 0, OFFICE.corridor.z1], [OFFICE.corridor.x2, 0, OFFICE.corridor.z2], [OFFICE.corridor.x1, 0, OFFICE.corridor.z2]], '#e7dcd4', null);
+    OFFICE.rooms.forEach((room) => {
+      quad([[room.x1, 0.002, room.z1], [room.x2, 0.002, room.z1], [room.x2, 0.002, room.z2], [room.x1, 0.002, room.z2]], room.tint, null);
+      const doorC = (room.x1 + room.x2) / 2;
+      const d1 = doorC - 1.3;
+      const d2 = doorC + 1.3;
+      const edgeZ = room.side === 'south' ? room.z2 : room.z1;
+      list.push(wall(room.x1, room.z1, room.x2, room.z1, '#d9c7bb'));
+      list.push(wall(room.x1, room.z2, room.x2, room.z2, '#d9c7bb'));
+      list.push(wall(room.x1, room.z1, room.x1, room.z2, '#cdb9ac'));
+      list.push(wall(room.x2, room.z1, room.x2, room.z2, '#cdb9ac'));
+      list.push(wall(room.x1, edgeZ, d1, edgeZ, '#e6d6c9'));
+      list.push(wall(d2, edgeZ, room.x2, edgeZ, '#e6d6c9'));
+      const label = roomLabel(room);
+      if (label) list.push(label);
     });
 
-    GAME_MEMBERS.forEach((member) => {
-      c.fillStyle = '#3b2a26';
-      c.beginPath();
-      c.arc(member.x, member.y, 12, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#fdfcfb';
-      c.font = '600 11px system-ui, sans-serif';
-      c.textAlign = 'center';
-      c.fillText(member.name.slice(0, 1), member.x, member.y + 4);
-      c.fillStyle = '#6f5854';
-      c.font = '600 9px system-ui, sans-serif';
-      c.fillText(member.name, member.x, member.y + 24);
+    // مكتب في كل غرفة
+    OFFICE.rooms.forEach((room) => {
+      const cx = (room.x1 + room.x2) / 2;
+      const cz = room.side === 'south' ? (room.z1 + room.z2) / 2 + 0.6 : (room.z1 + room.z2) / 2 - 0.6;
+      list.push(box(cx, cz, 2.6, 1.1, 0.75, '#e3d2c4', '#d3bfb0'));
     });
 
-    // player
-    c.fillStyle = '#7f9c7d';
-    c.beginPath();
-    c.arc(state.x, state.y, 11, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#3f5c3d';
-    c.lineWidth = 2;
-    c.stroke();
-    c.fillStyle = '#fdfcfb';
-    c.font = '700 9px system-ui, sans-serif';
-    c.textAlign = 'center';
-    c.fillText('أنت', state.x, state.y + 3);
+    // طاولة القرار
+    list.push(box(17.5, 13.5, 3.2, 1.8, 0.8, '#dcc9bb', '#cbb5a5'));
+    MEETING_SEATS.forEach(([x, z]) => list.push(character({ name: '•', x, z }, '#3b2a26', false)));
 
-    if (state.near) {
-      const label = gameGreeting(state.near);
-      c.font = '10px system-ui, sans-serif';
-      const width = Math.min(262, c.measureText(label).width + 16);
-      const bx = Math.max(4, Math.min(WORLD.w - width - 4, state.near.x - width / 2));
-      const by = Math.max(4, state.near.y - 48);
-      c.fillStyle = '#fffdfb';
-      c.strokeStyle = '#d8c9bf';
-      c.lineWidth = 1;
-      c.beginPath();
-      c.roundRect(bx, by, width, 24, 8);
-      c.fill();
-      c.stroke();
-      c.fillStyle = '#4d3533';
-      c.textAlign = 'right';
-      c.fillText(label, bx + width - 8, by + 16, width - 14);
-    }
+    GAME_MEMBERS.forEach((member) => list.push(character(member, member.color, false)));
+    list.push(character({ name: 'أنت', x: state.x, z: state.z }, '#7f9c7d', true));
+
+    list.sort((a, b) => b.depth - a.depth);
+    list.forEach((item) => item.draw());
   };
 
   const update = (dt) => {
     let dx = 0;
-    let dy = 0;
-    if (state.keys.up) dy -= 1;
-    if (state.keys.down) dy += 1;
+    let dz = 0;
+    if (state.keys.up) dz += 1;
+    if (state.keys.down) dz -= 1;
     if (state.keys.left) dx -= 1;
     if (state.keys.right) dx += 1;
-    if (state.joy) { dx += state.joy.dx; dy += state.joy.dy; }
-    const len = Math.hypot(dx, dy);
-    if (len > 0) {
-      const speed = 96;
+    if (state.joy) { dx += state.joy.dx; dz -= state.joy.dy; }
+    const len = Math.hypot(dx, dz);
+    state.moving = len > 0.01;
+    if (state.moving) {
+      const speed = 3.4;
       const nx = state.x + (dx / len) * speed * dt;
-      const ny = state.y + (dy / len) * speed * dt;
-      if (walkable(nx, state.y)) state.x = nx;
-      if (walkable(state.x, ny)) state.y = ny;
+      const nz = state.z + (dz / len) * speed * dt;
+      if (officeWalkable(nx, state.z)) state.x = nx;
+      if (officeWalkable(state.x, nz)) state.z = nz;
+      state.dir = Math.atan2(dx, dz);
     }
-    const room = roomAt(state.x, state.y);
+    cam.x += (state.x - cam.x) * Math.min(1, dt * 6);
+    cam.z += (state.z - 7.8 - cam.z) * Math.min(1, dt * 6);
+
+    const room = officeRoomAt(state.x, state.z);
     const roomId = room ? room.id : null;
     let near = null;
-    let best = 52;
+    let best = 1.9;
     GAME_MEMBERS.forEach((member) => {
-      const d = Math.hypot(member.x - state.x, member.y - state.y);
+      const d = Math.hypot(member.x - state.x, member.z - state.z);
       if (d < best) { best = d; near = member; }
     });
     const changed = roomId !== state.room || (near && near.id) !== (state.near && state.near.id);
@@ -847,7 +900,17 @@ function startGame() {
     const dt = state.last ? Math.min(0.05, (ts - state.last) / 1000) : 0;
     state.last = ts;
     update(dt);
-    draw();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, game.w, game.h);
+    ctx.fillStyle = '#f4efec';
+    ctx.fillRect(0, 0, game.w, game.h);
+    scene();
+    // اسم الغرفة الحالية فوق
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(77,53,51,0.85)';
+    const current = state.room ? OFFICE.rooms.find((r) => r.id === state.room).label : 'الممر';
+    ctx.fillText(current, game.w - 14, 22);
     game.raf = requestAnimationFrame(loop);
   };
   updatePanel();
