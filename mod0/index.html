@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>مكتب MOD0</title>
+<meta name="theme-color" content="#4d3533" />
+<meta name="color-scheme" content="light" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="MOD0" />
+<meta name="mobile-web-app-capable" content="yes" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png" />
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  html, body { margin: 0; min-height: 100%; background: #f4efec; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; color: #4d3533; }
+  #app { min-height: 100vh; }
+  .boot { padding: 28px 20px; text-align: center; font-size: 16px; }
+  .boot strong { display: block; font-size: 22px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="app"><div class="boot"><strong>مكتب MOD0</strong>عمّر الصفحة…</div></div>
+<noscript><div class="boot">هذا التطبيق بحاجة إلى تشغيل JavaScript في المتصفح.</div></noscript>
+<script type="module" src="./app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
+        reg.update().catch(function () {});
+        reg.addEventListener('updatefound', function () {
+          var sw = reg.installing;
+          if (!sw) return;
+          sw.addEventListener('statechange', function () {
+            if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+              sw.postMessage('SKIP_WAITING');
+            }
+          });
+        });
+      }).catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
