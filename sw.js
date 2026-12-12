@@ -1,5 +1,5 @@
 // MOD0 office app: offline shell. Bump CACHE when the app files change.
-const CACHE = 'mod0-v4';
+const CACHE = 'mod0-v5';
 const ASSETS = [
   './',
   './index.html',
